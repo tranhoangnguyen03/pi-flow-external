@@ -24,7 +24,6 @@ import {
 import { spawnClaudeSubagent } from "./claude.ts";
 import { spawnCodexSubagent } from "./codex.ts";
 import { spawnAgySubagent, isTransientAgyFailure, normalizeAgyEffort } from "./agy.ts";
-import { museHasNestedAgentActivity, spawnMuseSubagent, normalizeMuseReasoningEffort } from "./muse.ts";
 import type {
   PermissionTier,
   SubagentBackend,
@@ -151,11 +150,6 @@ export function hasNestedAgentActivity(value: unknown, backend: SubagentBackend)
       (isNestedToolName(update.tool_name) || asRecord(update.subagent_info) !== undefined);
   }
 
-  if (backend === "muse") {
-    return museHasNestedAgentActivity(event);
-  }
-
-
   return false;
 }
 
@@ -188,6 +182,7 @@ function attachRunRecord(
     resumedFrom: string | undefined;
     sessionId: string | undefined;
     permissionDenials: number | undefined;
+    untrustedProjectDanger?: boolean;
   },
 ): void {
   const apply = (details: SubagentToolDetails | SubagentProgressNode) => {
@@ -224,10 +219,11 @@ function attachRunRecord(
   const clampedNote = details.thinkingClamped
     ? ` · thinking clamped ${details.thinkingClamped.requested}→${details.thinkingClamped.effective}`
     : "";
+  const untrustedNote = extras.untrustedProjectDanger ? " · untrusted project" : "";
   attachRunRecordIdentity(result, record);
   const first = result.content[0];
   if (first?.type === "text") {
-    first.text = first.text.replace(`[run ${record.runId}]`, `[run ${record.runId}${blocked}${clampedNote}]`);
+    first.text = first.text.replace(`[run ${record.runId}]`, `[run ${record.runId}${blocked}${clampedNote}${untrustedNote}]`);
   }
   if (details.progress) {
     apply(details.progress);
@@ -383,7 +379,7 @@ export async function spawnSubagent(params: SpawnSubagentParams): Promise<AgentT
       thinkingApplied =
         params.profile.backend === "pi" ? "Pending SDK initialization" :
         params.profile.backend === "agy" ? normalizeAgyEffort(params.thinkingLevel) ?? "Backend default" :
-        params.profile.backend === "muse" ? normalizeMuseReasoningEffort(params.thinkingLevel) ?? "Backend default" : params.thinkingLevel ?? "Backend default";
+        params.thinkingLevel ?? "Backend default";
     } catch (error) {
       unsupported = error instanceof Error ? error.message : String(error);
     }
@@ -572,6 +568,7 @@ export async function spawnSubagent(params: SpawnSubagentParams): Promise<AgentT
           resumedFrom: resumeSession?.runId,
           sessionId: details.sessionId,
           permissionDenials: details.permissionDenials,
+          untrustedProjectDanger: params.projectTrusted === false && params.profile.backend !== "pi" && permission.tier === "danger",
         },
       );
     }
@@ -685,27 +682,6 @@ async function spawnSubagentRuntime(params: SpawnSubagentRuntimeParams): Promise
       outputSchema: params.outputSchema,
       permission: params.permission,
       maxBudgetUsd: params.maxBudgetUsd,
-      resumeSessionId: params.resumeSessionId,
-      executionStartedAt: params.executionStartedAt,
-    });
-  }
-  if (params.profile.backend === "muse") {
-    return spawnMuseSubagent({
-      toolCallId: params.toolCallId,
-      description: params.description,
-      prompt: params.prompt,
-      profile: params.profile,
-      thinkingLevel: params.thinkingLevel,
-      ctx: params.ctx,
-      signal: params.signal,
-      progressEnabled: params.progressEnabled,
-      onProgress: params.onProgress,
-      onUsage: params.onUsage,
-      onBackendEvent: params.onBackendEvent,
-      onProcessStart: params.onProcessStart,
-      appendInstructions: params.appendInstructions,
-      outputSchema: params.outputSchema,
-      permission: params.permission,
       resumeSessionId: params.resumeSessionId,
       executionStartedAt: params.executionStartedAt,
     });

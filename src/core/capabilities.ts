@@ -126,31 +126,6 @@ export const BACKEND_CAPABILITIES: Readonly<Record<SubagentBackend, BackendCapab
       "readonly and edit are rejected instead of being broadened to danger.",
     ],
   },
-  muse: {
-    boundary: "external_cli",
-    workflowChildSchema: { support: "supported", mechanism: "schema_file" },
-    resume: {
-      support: "supported",
-      mechanism: "--session-id",
-      conditions: [
-        "Requires a completed muse run record with a sessionId.",
-        "Cannot be combined with context sharing (recent/full).",
-      ],
-    },
-    budget: "not_enforced",
-    cost: {
-      kind: "unknown",
-      conditions: [
-        "Muse has not been observed to report token usage or cost; costKnown is always false.",
-      ],
-    },
-    retries: { extension: "none", native: "internal" },
-    nestedAgentDetection: false,
-    permissionCaveats: [
-      "danger (--yolo) disables approval and the sandbox and additionally trusts this workspace (loads its skills/rules) for this run — a broader grant than an unsandboxed run alone.",
-      "Native provider retries (up to 10 attempts) are disclosed via activity narration, not performed by this extension.",
-    ],
-  },
   pi: {
     boundary: "pi_sdk",
     workflowChildSchema: { support: "supported", mechanism: "injected_tool" },

@@ -48,12 +48,6 @@ describe("permission tier argv mapping", () => {
     expect(() => buildPermissionArgs("edit", "agy")).toThrow(/autonomous/);
   });
 
-  it("maps every tier onto native muse approval/sandbox flags", () => {
-    expect(buildPermissionArgs("readonly", "muse")).toEqual(["--disable-approval", "--disable-write", "--disable-shell"]);
-    expect(buildPermissionArgs("edit", "muse")).toEqual(["--disable-approval"]);
-    expect(buildPermissionArgs("danger", "muse")).toEqual(["--yolo"]);
-  });
-
   it("threads tiers and budget through buildClaudeArgs", () => {
     const base = buildClaudeArgs({ profile: profile("claude"), thinkingLevel: undefined, permission: "edit" });
     expect(base).toContain("--permission-mode");
@@ -218,22 +212,6 @@ describe("tier enforcement resolution", () => {
     expect(resolvePermission("readonly", "claude").enforced).toBe(true);
     expect(resolvePermission("edit", "codex").enforced).toBe(true);
     expect(permissionLabel(resolvePermission("readonly", "claude"))).toContain("readonly");
-  });
-
-  it("resolves muse as enforced at every tier with an accurate approval/sandbox caveat", () => {
-    const readonly = resolvePermission("readonly", "muse");
-    expect(readonly.enforced).toBe(true);
-    expect(readonly.caveat).toContain("disables approval");
-    expect(readonly.caveat).toContain("shell execution");
-
-    const edit = resolvePermission("edit", "muse");
-    expect(edit.enforced).toBe(true);
-    expect(edit.caveat).toContain("sandbox stays enabled");
-
-    const danger = resolvePermission("danger", "muse");
-    expect(danger.enforced).toBe(true);
-    expect(danger.caveat).toBeUndefined();
-    expect(permissionLabel(danger)).toBe("unsandboxed external CLI");
   });
 
   it("drops non-finite budgets instead of emitting them as CLI flags", () => {

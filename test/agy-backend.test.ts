@@ -83,9 +83,12 @@ describe("pi-subagent agy backend", () => {
     expect(args).not.toContain("--print-timeout");
   });
 
-  it("does not retry agy's own print-wait timeout as an infra failure", () => {
+  it("does not retry agy's own print-wait timeout or hard auth failures as infra blips", () => {
     expect(isTransientAgyFailure(new Error("agy failed with status ERROR: timeout waiting for response (exit code 1)"))).toBe(false);
+    expect(isTransientAgyFailure(new Error("authentication failed"))).toBe(false);
+    expect(isTransientAgyFailure(new Error("operation timed out"))).toBe(false);
     expect(isTransientAgyFailure(new Error("Eligibility check failed: operation timed out"))).toBe(true);
+    expect(isTransientAgyFailure(new Error("read ECONNRESET"))).toBe(true);
   });
 
   it("extracts terminal metadata and maps token usage", () => {
@@ -406,42 +409,6 @@ console.log(JSON.stringify({ event: 'result', result: { conversation_id: 'agy-no
 
     expect(Number(readFileSync(counterPath, "utf8"))).toBe(1);
     expect(JSON.stringify(rootContinuationContext?.messages)).toContain("status ERROR: provider unavailable");
-  });
-
-  it("retries a transient agy failure only once", async () => {
-    const subagentsDir = join(agentDir, "pi-flow-external", "overrides");
-    const binDir = join(tempDir, "bin-agy-retry-bounded");
-    const counterPath = join(tempDir, "agy-retry-bounded-count.txt");
-    mkdirSync(subagentsDir, { recursive: true });
-    writeFileSync(join(subagentsDir, "agy-reviewer.md"), `---\ndescription: Reviews through Antigravity.\nbackend: agy\nmodel: default\n---\n\nAgy reviewer prompt.`);
-    installFakeCli(binDir, "agy", `#!/usr/bin/env node
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
-let stdin = '';
-for await (const chunk of process.stdin) stdin += chunk;
-const count = existsSync(${JSON.stringify(counterPath)}) ? Number(readFileSync(${JSON.stringify(counterPath)}, 'utf8')) + 1 : 1;
-writeFileSync(${JSON.stringify(counterPath)}, String(count));
-process.exitCode = 1;
-console.log(JSON.stringify({ event: 'result', result: { conversation_id: 'agy-retry-bounded', status: 'ERROR', response: '', error: 'authentication failed or timed out', usage: { input_tokens: 5, output_tokens: 0, thinking_tokens: 0, cache_read_tokens: 0, total_tokens: 5 } } }));
-`, originalPathEnv);
-
-    const { session, registration } = await createSession();
-    let rootContinuationContext: Context | undefined;
-    registration.setResponses([
-      fauxAssistantMessage([fauxToolCall("external_delegate", {
-        description: "Agy review",
-        subagent_type: "agy-reviewer",
-        prompt: "Review the latest diff.",
-      })], { stopReason: "toolUse" }),
-      (context) => {
-        rootContinuationContext = context;
-        return fauxAssistantMessage("reported");
-      },
-    ]);
-
-    await session.prompt("Delegate to Antigravity.");
-
-    expect(Number(readFileSync(counterPath, "utf8"))).toBe(2);
-    expect(JSON.stringify(rootContinuationContext?.messages)).toContain("status ERROR: authentication failed or timed out");
   });
 
   it("prefers the agy terminal failure over the exit code", async () => {

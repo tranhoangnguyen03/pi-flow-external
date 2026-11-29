@@ -86,7 +86,7 @@ describe("pi-subagent agent contract", () => {
     expect(schema?.required).not.toContain("subagent_type");
     expect(schema?.properties.role).toMatchObject({ type: "string", minLength: 1 });
     expect(schema?.properties.subagent_type).toMatchObject({ type: "string", minLength: 1 });
-    expect(schema?.anyOf).toHaveLength(2);
+    expect(schema?.anyOf).toBeUndefined();
     expect(schema?.properties).not.toHaveProperty("tag");
     expect(schema?.properties).not.toHaveProperty("label");
 

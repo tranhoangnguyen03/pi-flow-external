@@ -84,7 +84,7 @@ describe("pi runtime preflight", () => {
     expect(details.error).not.toContain("No model is selected");
   });
 
-  it.each(["med", "max"])("rejects unsupported thinking level %s before any session work", async (thinkingLevel) => {
+  it.each(["med", "ultra"])("rejects unsupported thinking level %s before any session work", async (thinkingLevel) => {
     const { model, modelRegistry } = await createSession();
     const result = await spawnSubagent(baseParams({
       model,
@@ -94,7 +94,20 @@ describe("pi runtime preflight", () => {
     const details = result.details as SubagentToolDetails;
     expect(details.status).toBe("error");
     expect(details.error).toContain("Unsupported thinking level");
-    expect(details.error).toContain("off, minimal, low, medium, high, xhigh");
+    expect(details.error).toContain("off, minimal, low, medium, high, xhigh, max");
+  });
+
+  it("accepts Pi 1.7 thinking level max without preflight rejection", async () => {
+    const { model, modelRegistry, registration } = await createSession();
+    registration.setResponses([fauxAssistantMessage("ok")]);
+    const result = await spawnSubagent(baseParams({
+      model,
+      thinkingLevel: "max",
+      ctx: { cwd: "/tmp", modelRegistry } as ExtensionContext,
+    }));
+    const details = result.details as SubagentToolDetails;
+    expect(details.status).toBe("done");
+    expect(details.result).toBe("ok");
   });
 });
 

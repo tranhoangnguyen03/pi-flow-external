@@ -82,7 +82,7 @@ describe("pi-subagent codex backend", () => {
     ]);
 
     const usage = { inputTokens: 1000, cachedInputTokens: 200, outputTokens: 50, reasoningOutputTokens: 0 };
-    expect(estimateCodexCostUsd("openai/gpt-5.4-mini", usage)).toBeCloseTo(0.000305);
+    expect(estimateCodexCostUsd("openai/gpt-5.4-mini", usage)).toBeCloseTo(0.00084);
     expect(estimateCodexCostUsd("unknown-model", usage)).toBeUndefined();
     expect(codexUsageToSubagentUsage("unknown-model", usage)).toMatchObject({
       input: 800,

@@ -201,7 +201,8 @@ function redactSecretText(value: string): string {
   return value
     .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, "$1 [REDACTED]")
     .replace(/-----BEGIN(?: [A-Z0-9]+)? PRIVATE KEY-----[\s\S]*?-----END(?: [A-Z0-9]+)? PRIVATE KEY-----/g, REDACTED)
-    .replace(/\b((?:[A-Za-z_][A-Za-z0-9_]*_)?(?:API_KEY|ACCESS_KEY|SECRET_ACCESS_KEY|PRIVATE_KEY|ACCESS_TOKEN|AUTH_TOKEN|SESSION_TOKEN|PASSWORD|PASSWD|SECRET|CREDENTIALS?)=)[^\s,;]+/gi, `$1${REDACTED}`);
+    .replace(/\b((?:[A-Za-z_][A-Za-z0-9_]*_)?(?:API_KEY|ACCESS_KEY|SECRET_ACCESS_KEY|PRIVATE_KEY|ACCESS_TOKEN|AUTH_TOKEN|SESSION_TOKEN|PASSWORD|PASSWD|SECRET|CREDENTIALS?)=)[^\s,;]+/gi, `$1${REDACTED}`)
+    .replace(/\b(?:sk-(?:ant|proj|svcacct)-[A-Za-z0-9_-]{10,}|sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,})\b/g, REDACTED);
 }
 
 function asError(error: unknown): Error {

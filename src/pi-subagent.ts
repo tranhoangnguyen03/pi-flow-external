@@ -44,7 +44,7 @@ import { SPINNER_INTERVAL_MS } from "./core/spinner.ts";
 import { createWorkflowTool } from "./workflow/tool.ts";
 import { registerProfileCreator, startRoleInterview, startHarnessInterview } from "./profile-creator.ts";
 import { registerExternalCommand } from "./external-command.ts";
-import { DEFAULT_EXTERNAL_SETTINGS, loadExternalSettings, resolveCtxDefaultHarness, resolveExternalSettings, renderDefaultHarness } from "./settings.ts";
+import { DEFAULT_EXTERNAL_SETTINGS, loadExternalSettings, resolveCtxDefaultHarness, resolveExternalSettings, renderDefaultHarness, renderProjectTrusted } from "./settings.ts";
 import { EXTERNAL_HARNESSES, isRetiredHarness } from "./types.ts";
 import { EXTERNAL_DELEGATE_TOOL, EXTERNAL_WORKFLOW_TOOL } from "./tool-names.ts";
 import type {
@@ -373,19 +373,19 @@ function createAgentTool(
   return defineTool({
     name: EXTERNAL_DELEGATE_TOOL,
     label: EXTERNAL_DELEGATE_TOOL,
-    description: "Delegate one task to an external Claude Code, Codex CLI, Antigravity, Muse Code, or registered Pi harness role.",
+    description: "Delegate one task to an external Claude Code, Codex CLI, Antigravity, or registered Pi harness role.",
     promptSnippet: AGENT_PROMPT_SNIPPET,
     parameters: agentToolParameters,
     outputSchema: agentOutputSchema,
     executionMode: "parallel",
     async execute(toolCallId, params, signal, onUpdate, ctx) {
       const state = getState();
-      const receipt = async (result: AgentToolResult, error?: PublicError, settled?: RegisteredRunEntry) => {
+      const receipt = async (result: AgentToolResult, error?: PublicError, settled?: RegisteredRunEntry, warnings?: string[]) => {
         const details = result.details as SubagentToolDetails;
         const durable = details.runId ? await getRunRecord(runRecordsDirectory(), details.runId).catch(() => undefined) : undefined;
         // Evidence I/O may outlast the child: observe live state only after it.
         const entry = settled ?? (details.runId ? state.registry.get(details.runId) : undefined);
-        const structuredContent = agentReceipt({ entry, integrity: durable?.integrity, error, inspectable: !!durable || !!(entry && state.registry.get(entry.runId)) });
+        const structuredContent = agentReceipt({ entry, integrity: durable?.integrity, error, inspectable: !!durable || !!(entry && state.registry.get(entry.runId)), warnings });
         return { ...result, content: redactSecrets(result.content) as typeof result.content, structuredContent, isError: !structuredContent.ok };
       };
       const resume = typeof params.resume === "string" && params.resume.trim() !== "" ? params.resume.trim() : undefined;
@@ -470,6 +470,16 @@ function createAgentTool(
       const defaultPermission = state.defaultPermission;
       const maxBudgetUsd = params.max_budget_usd ?? profile.maxBudgetUsd ?? state.defaultMaxBudgetUsd;
       const background = params.background === true;
+      const projectTrusted = (() => {
+        try {
+          return ctx.isProjectTrusted?.() ?? false;
+        } catch {
+          return false;
+        }
+      })();
+      const launchWarnings = !projectTrusted && profile.backend !== "pi" && resolveEffectivePermissionTier(params.permission, profile, defaultPermission) === "danger"
+        ? ["untrusted_project_danger"]
+        : [];
       const runRecord = createRunRecord({
         directory: runRecordsDirectory(),
         metadata: {
@@ -560,13 +570,7 @@ function createAgentTool(
           maxBudgetUsd,
           resumeRunId: resume,
           executionStartedAt: run.progress.executionStartedAt,
-          projectTrusted: (() => {
-            try {
-              return ctx.isProjectTrusted?.() ?? false;
-            } catch {
-              return false;
-            }
-          })(),
+          projectTrusted,
           onProgress: (partial) => {
             const details = partial.details as SubagentToolDetails;
             if (details.progress) run.progress = details.progress;
@@ -625,7 +629,7 @@ function createAgentTool(
         return receipt(result, undefined, {
           runId: runRecord.runId, kind: "agent", sessionId, project, state: "terminal",
           observation: (result.details as SubagentToolDetails).progress ?? progress, outcome,
-        });
+        }, launchWarnings);
       }
       return receipt(textResult(
         `Subagent "${params.description}" (${subagentType}) queued as ${runRecord.runId}. Do independent local work first, or report the runId and proceed/end your turn without waiting; use external_runs when ready to inspect, wait, or cancel.`,
@@ -640,7 +644,7 @@ function createAgentTool(
           progress,
           backgroundReceipt: true,
         },
-      ));
+      ), undefined, undefined, launchWarnings);
     },
     renderCall(args, theme, context) {
       const defaultHarness = options.getDefaultHarness(context.cwd);
@@ -686,12 +690,13 @@ function createAgentTool(
       const tierLabel = backend
         ? permissionLabel(resolvePermission(tier, backend))
         : `${tier} · unresolved`;
+      const untrustedDanger = Boolean(backend && backend !== "pi" && tier === "danger" && context.cwd && renderProjectTrusted(context.cwd) === false);
       const lines = [
         `${theme.bold("Delegating")} ${theme.bold(getBackendAgentLabel(backend))} ${theme.fg("muted", `→ ${subagentType}`)} · ${theme.fg("warning", tierLabel)}`,
         description ? `${theme.fg("muted", "Task")} ${description}` : "",
         profile?.description ? `${theme.fg("muted", "Role")} ${profile.description}` : "",
         formatSharedContext(args.context) ? `${theme.fg("muted", "Context")} ${formatSharedContext(args.context)}` : "",
-        context.cwd ? `${theme.fg("muted", "Workspace")} ${context.cwd}` : "",
+        context.cwd ? `${theme.fg("muted", "Workspace")} ${context.cwd}${untrustedDanger ? ` ${theme.fg("warning", "(untrusted project)")}` : ""}` : "",
         `${theme.fg("muted", "Mode")} ${args.background ? "Background" : "Foreground"}`,
       ].filter(Boolean);
       return new Text(lines.join("\n"), 0, 0);
@@ -1038,6 +1043,7 @@ export function createSubagentExtension(options: SubagentExtensionOptions = {}):
 
     pi.on("before_agent_start", (event, ctx) => {
       if (!activeSessionId) rememberSessionContext(ctx);
+      resolveCtxDefaultHarness(rootState.defaultHarness, ctx);
       const modePrompt = EXTERNAL_MODE_PROMPTS[getExternalMode(ctx)];
       if (!modePrompt) return;
       if (!pi.getAllTools().some((tool) => tool.name === EXTERNAL_DELEGATE_TOOL)) return;

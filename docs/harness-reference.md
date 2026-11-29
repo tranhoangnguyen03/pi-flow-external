@@ -10,7 +10,6 @@ Detailed specifications, sandbox mappings, resume capabilities, and runtime beha
 |---|---|---|---|---|---|
 | `claude` | Claude Code CLI | ✅ Native permission modes | ✅ Native (`--resume`) | ✅ Native (`--max-budget-usd`) | ❌ None |
 | `codex` | Codex CLI | ✅ Kernel sandbox | ✅ Native (`exec resume`) | ⚠️ Unenforceable (estimated) | ❌ None |
-| `muse` | Muse Code CLI | ✅ Process sandbox | ✅ Native (`--session-id`) | ❌ Unknown cost | ❌ None |
 | `agy` | Antigravity | ❌ Unsandboxed only | ✅ Native (`--conversation`) | ❌ Unknown cost | ✅ 1 infra retry |
 | `pi-*` | In-process Pi SDK | ⚠️ Curated tool lists | ❌ Not supported | ⚠️ Unenforceable | ❌ None |
 
@@ -42,20 +41,7 @@ Detailed specifications, sandbox mappings, resume capabilities, and runtime beha
 
 ---
 
-## 3. Muse Code (`muse`)
-
-- **CLI Check:** `muse --version` (verified against 1.3.0 on `meta` provider).
-- **Permission Mapping:**
-  - Every tier passes `--disable-approval` so headless runs never hang on prompts.
-  - `readonly`: Adds `--disable-write --disable-shell`.
-  - `edit`: Retains process sandbox with write enabled.
-  - `danger`: Passes `--yolo`, which disables approval, turns off the sandbox, and trusts the workspace for this run (loading local rules/skills).
-- **Budgets:** Muse does not report token usage or cost; receipts report `costKnown: false`.
-- **Session Resume:** Verified via `--session-id <uuid>`. Cross-process session continuity preserves shared memory context.
-
----
-
-## 4. Antigravity (`agy`)
+## 3. Antigravity (`agy`)
 
 - **CLI Check:** `agy --version`
 - **Permission Mapping:** Only supports `--dangerously-skip-permissions`. Requests for `readonly` or `edit` are rejected.

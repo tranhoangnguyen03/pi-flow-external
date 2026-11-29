@@ -30,10 +30,10 @@ it('inherits CLI defaults for present and future roles without copying instructi
  expect(select(c,'reviewer','pi-check')).toMatchObject({backend:'pi',model:'p/review',thinking:'high'});
 });
 it('combines harness role and binding gates and filters all blocked selections from discovery',()=>{
- const c=fixture({roles:{reviewer:{enabled:false}},harnesses:{codex:{enabled:false},muse:{roles:{worker:{enabled:false}}}}});
+ const c=fixture({roles:{reviewer:{enabled:false}},harnesses:{codex:{enabled:false},agy:{roles:{worker:{enabled:false}}}}});
  expect(()=>select(c,'worker','codex')).toThrow(/disabled/i);
  expect(()=>select(c,'reviewer','claude')).toThrow(/role.*disabled/i);
- expect(()=>select(c,'worker','muse')).toThrow(/disabled/i);
+ expect(()=>select(c,'worker','agy')).toThrow(/disabled/i);
  expect(externalRoleAvailability(c.profiles).has('reviewer')).toBe(false);
  // A disabled default never substitutes another harness; exact records on it are blocked too.
  const d=fixture({disabledHarnesses:['codex'],exact:{special:{harness:'codex',description:'Exact',instructions:'x'}}});

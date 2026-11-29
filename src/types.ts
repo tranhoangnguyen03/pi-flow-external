@@ -2,11 +2,11 @@ import type { ParentContextReceipt } from "./core/parent-context.ts";
 import type { ChildRunOutcome, WorkflowMetaPhase } from "./workflow/types.ts";
 
 export type SubagentType = string;
-export const EXTERNAL_HARNESSES = ["agy", "claude", "codex", "muse"] as const;
-export const RETIRED_HARNESSES = ["grok", "opencode"] as const;
+export const EXTERNAL_HARNESSES = ["agy", "claude", "codex"] as const;
+export const RETIRED_HARNESSES = ["grok", "muse", "opencode"] as const;
 export type RetiredHarness = (typeof RETIRED_HARNESSES)[number];
 export function isRetiredHarness(value: unknown): value is RetiredHarness {
-  return value === "grok" || value === "opencode";
+  return value === "grok" || value === "muse" || value === "opencode";
 }
 export type ExternalHarness = (typeof EXTERNAL_HARNESSES)[number];
 export type SubagentBackend = "pi" | ExternalHarness;
@@ -40,7 +40,7 @@ export interface SubagentProfile {
   description: string;
   backend: SubagentBackend;
   /**
-   * Which configuration to use. For claude/codex/agy/muse this always equals
+   * Which configuration to use. For claude/codex/agy this always equals
    * `backend`. For a pi-backed profile, `backend` is always the literal "pi"
    * while `harness` names the specific registered `pi-*` configuration
    * (see src/harnesses.ts) that pins its model and thinking level.

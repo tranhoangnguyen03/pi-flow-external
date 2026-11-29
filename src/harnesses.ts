@@ -3,8 +3,8 @@ import { loadExternalSettings, saveExternalSettings, externalSettingsPath, DEFAU
 import type { ThinkingLevel as SdkThinkingLevel } from "@earendil-works/pi-agent-core";
 import { PI_RESOURCE_PRESETS, type PiResourcePreset } from "./types.ts";
 
-/** Flow deliberately supports six levels; SDK additions do not expand settings. */
-export const VALID_THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh"] as const satisfies readonly SdkThinkingLevel[];
+/** Supported Pi SDK thinking levels for named Pi harness registrations. */
+export const VALID_THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const satisfies readonly SdkThinkingLevel[];
 
 export function isValidThinkingLevel(value: unknown): value is (typeof VALID_THINKING_LEVELS)[number] {
   return typeof value === "string" && (VALID_THINKING_LEVELS as readonly string[]).includes(value);

@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 
-const FORCE_KILL_DELAY_MS = 3_000;
+const FORCE_KILL_DELAY_MS = 2_000;
 
 export function abortChildTree(child: ChildProcess, options: {
   platform?: NodeJS.Platform;

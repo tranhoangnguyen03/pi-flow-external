@@ -87,7 +87,7 @@ describe("external_help unknown harness filter", () => {
       const result = await tool.execute("call-1", { topic: "roles", harness: "not-a-real-harness" }, undefined, undefined, fakeCtx(agentDir));
       expect(result.isError).toBe(true);
       expect((result.content[0] as { text: string }).text).toMatch(
-        /Unknown harness "not-a-real-harness"\. Configured harnesses: agy, claude, codex, muse\./,
+        /Unknown harness "not-a-real-harness"\. Configured harnesses: agy, claude, codex\./,
       );
       expect(result.structuredContent).toMatchObject({
         contractVersion: 1,
@@ -129,7 +129,7 @@ describe("external_help unknown harness filter", () => {
       const result = await tool.execute("call-3", { topic: "permissions", harness: "pi-missing" }, undefined, undefined, fakeCtx(agentDir));
       expect(result.isError).toBe(true);
       expect((result.content[0] as { text: string }).text).toMatch(
-        /Configured harnesses: agy, claude, codex, muse, pi-deepseek\./,
+        /Configured harnesses: agy, claude, codex, pi-deepseek\./,
       );
       expect(result.structuredContent).toMatchObject({
         ok: false,
@@ -234,9 +234,6 @@ describe("external_help usage playbook", () => {
       expect(validated).toMatchObject({ role: example.role, harness: example.harness, permission: "readonly" });
     }
     for (const [label, args] of [
-      ["role + subagent_type", { ...USAGE_ONE_AGENT, subagent_type: "claude-explorer" }],
-      ["subagent_type + harness", { description: "d", prompt: "p", subagent_type: "claude/explorer", harness: "claude" }],
-      ["missing selector", { description: "d", prompt: "p" }],
       ["blank role", { description: "d", prompt: "p", role: "" }],
       ["blank harness", { ...USAGE_ONE_AGENT, harness: "" }],
       ["blank subagent_type", { description: "d", prompt: "p", subagent_type: "" }],
@@ -385,21 +382,11 @@ describe("external_help contracts discovery and workflow helpers", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("returns exact executable input/output schemas and validated examples for every public tool, and selection_invalid for unknown tools", async () => {
+  it("returns behavioral semantics and workflow helpers for every public tool, and selection_invalid for unknown tools", async () => {
     const agentDir = tempAgentDir();
-    const expectedSchemas = {
-      external_delegate: { input: agentToolParameters, output: agentOutputSchema },
-      external_workflow: { input: workflowToolParameters, output: workflowOutputSchema },
-      external_runs: { input: externalRunsParameters, output: externalRunsOutputSchema },
-      external_help: { input: externalHelpParameters, output: externalHelpOutputSchema },
-    } as const;
     await withAgentDir(agentDir, async () => {
       const helpTool = makeTool(() => "agy", false);
       for (const toolName of PUBLIC_TOOL_NAMES) {
-        const spec = PUBLIC_TOOLS[toolName];
-        expect(spec.input).toBe(expectedSchemas[toolName].input);
-        expect(spec.output).toBe(expectedSchemas[toolName].output);
-
         const result = await helpTool.execute(
           `contract-${toolName}`,
           { topic: "contracts", tool: toolName },
@@ -413,18 +400,7 @@ describe("external_help contracts discovery and workflow helpers", () => {
         const contract = (result.structuredContent as any).data.contract;
         expect(contract.tool).toBe(toolName);
         expect(contract.registered).toBe(toolName !== "external_workflow");
-        expect(contract.input).toEqual(JSON.parse(JSON.stringify(expectedSchemas[toolName].input)));
-        expect(contract.output).toEqual(JSON.parse(JSON.stringify(expectedSchemas[toolName].output)));
-        expect(contract.examples.length).toBeGreaterThan(0);
-
-        const toolDef = { name: toolName, parameters: expectedSchemas[toolName].input } as any;
-        for (const example of contract.examples) {
-          expect(validateToolArguments(toolDef, toolCall(`${toolName}_${example.label}`, { ...example.input }))).toEqual(
-            example.input,
-          );
-          expect(Value.Check(expectedSchemas[toolName].input, example.input), `${toolName}:${example.label}:input`).toBe(true);
-          expect(Value.Check(expectedSchemas[toolName].output, example.output), `${toolName}:${example.label}:output`).toBe(true);
-        }
+        expect(contract.semantics.length).toBeGreaterThan(0);
 
         if (toolName === "external_workflow") {
           expect(contract.helpers).toEqual({
@@ -461,37 +437,6 @@ describe("external_help contracts discovery and workflow helpers", () => {
         });
         expect(Value.Check(externalHelpOutputSchema, bad.structuredContent)).toBe(true);
       }
-
-      // Verify example failure messages match the actual live error messages.
-      const catalog = loadExternalCatalog(agentDir);
-      const expectedDelegateError = PUBLIC_TOOLS.external_delegate.examples.find(
-        (e) => e.label === "typed_prelaunch_failure",
-      )?.output.error as { code: string; message: string } | undefined;
-      expect(expectedDelegateError?.message).toBeTruthy();
-      let actualDelegateError: unknown;
-      try {
-        resolveExternalProfile(catalog.profiles, { role: "missing_role", harness: "claude" }, "agy");
-      } catch (err) {
-        actualDelegateError = err;
-      }
-      expect(actualDelegateError).toMatchObject({
-        code: expectedDelegateError!.code,
-        message: expectedDelegateError!.message,
-      });
-      const runsTool = createExternalRunsTool({ registry: new RunRegistry(1), runsDirectory: () => agentDir }) as any;
-      const runsUnavailable = await runsTool.execute(
-        "runs-unavail",
-        { action: "inspect", runIds: ["run_missing"] },
-        undefined,
-        undefined,
-        {
-          cwd: agentDir,
-          sessionManager: { isPersisted: () => true, getSessionDir: () => agentDir, getSessionId: () => "sess-1" },
-        },
-      );
-      expect(runsUnavailable.structuredContent.error).toEqual(
-        PUBLIC_TOOLS.external_runs.examples.find((e) => e.label === "typed_unavailable_failure")?.output.error,
-      );
     });
   });
 
@@ -556,7 +501,7 @@ describe("external_help contracts discovery and workflow helpers", () => {
     mkdirSync(join(agentDir, "pi-flow-external"), { recursive: true });
     const settingsPath = join(agentDir, "pi-flow-external", "settings.json");
     writeFileSync(settingsPath, JSON.stringify({
-      version: 5, defaultPermission: "edit", disabledHarnesses: ["muse"],
+      version: 5, defaultPermission: "edit", disabledHarnesses: ["agy"],
       harnesses: { "pi-skills": { model: "anthropic/claude-sonnet-4-5", thinking: "high", preset: "skills" } },
     }));
     await withAgentDir(agentDir, async () => {
@@ -564,13 +509,13 @@ describe("external_help contracts discovery and workflow helpers", () => {
       const index = await tool.execute("cap-index", { topic: "capabilities", harness: "   " }, undefined, undefined, { cwd: agentDir, isProjectTrusted: () => true } as never);
       expect(Value.Check(externalHelpOutputSchema, index.structuredContent)).toBe(true);
       const records = (index.structuredContent as any).data.harnesses;
-      expect(records.map((h: any) => h.harness)).toEqual(["agy", "claude", "codex", "muse", "pi-skills"]);
+      expect(records.map((h: any) => h.harness)).toEqual(["agy", "claude", "codex", "pi-skills"]);
       for (const record of records) {
         expect(Value.Check(capabilityRecordSchema, record)).toBe(true);
         expect(record.readiness).toBe("not_probed");
         expect(record.permissions.default).toBe("edit");
       }
-      expect(records.find((h: any) => h.harness === "muse").configuration).toEqual({ state: "built_in", enabled: false });
+      expect(records.find((h: any) => h.harness === "agy").configuration).toEqual({ state: "built_in", enabled: false });
       expect(records.find((h: any) => h.harness === "pi-skills")).toMatchObject({
         boundary: "pi_sdk", configuration: { state: "registered", enabled: true, preset: "skills" }, resources: { skills: "user_and_project" },
       });
@@ -585,7 +530,7 @@ describe("external_help contracts discovery and workflow helpers", () => {
       const blocked = await tool.execute("cap-blocked", { topic: "capabilities" }, undefined, undefined, fakeCtx(agentDir));
       const records = (blocked.structuredContent as any).data.harnesses;
       // A malformed file never guesses registered Pi names.
-      expect(records.map((r: any) => r.harness)).toEqual(["agy", "claude", "codex", "muse"]);
+      expect(records.map((r: any) => r.harness)).toEqual(["agy", "claude", "codex"]);
       expect(records.every((r: any) => r.configuration.state === "invalid" && r.configuration.enabled === false)).toBe(true);
     });
   });

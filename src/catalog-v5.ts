@@ -63,7 +63,7 @@ export function loadV5Catalog(agentDir:string, loaded:LoadedExternalSettings) {
   const pick=<K extends keyof BindingSettings>(key:K):BindingSettings[K]=>{origins[key]=patch[key]!==undefined?`role ${role} on ${harness}`:h[key]!==undefined?`harness ${harness}`:'backend default';return patch[key]??h[key];};
   const model=pick('model'); const thinking=pick('thinking')??(cliHarness(harness)?'native':'off');
   const profile:SubagentProfile={...definition,name:bindingKey(harness,role),role,harness,backend:cliHarness(harness)?harness:'pi',configVersion:5,origins,model:model==='native'?undefined:model,thinking,tools:pick('tools'),maxBudgetUsd:pick('max_budget_usd'),...(cliHarness(harness)?{}:{preset:h.preset??'minimal'})};
-  const labels: Record<string,string> = { agy:'Antigravity', claude:'Claude Code', codex:'Codex CLI', muse:'Muse Code' };
+  const labels: Record<string,string> = { agy:'Antigravity', claude:'Claude Code', codex:'Codex CLI' };
   profile.description=profile.description.replaceAll('${backendLabel}',labels[harness]??harness);
   const path=join(base,'overrides',harness,`${role}.md`);
   if(invalidDirectories.has(harness)) profile.configurationError = `Invalid override directory for ${harness}`;

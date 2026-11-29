@@ -2,6 +2,24 @@
 
 All notable changes to pi-flow external are documented here.
 
+## [0.8.0-external.0] - 2026-11-29
+
+### Breaking
+- Muse Code (`muse`) is retired as an execution backend. Existing v5 settings, instruction overrides, and historical receipts remain readable and inspectable, but new launches and resume on `muse` are blocked with no fallback. Use `0.7.0-external.0` if you still need the Muse adapter.
+- `external_help({ topic: "contracts", tool })` now returns behavioral semantics and workflow helpers only; redundant raw JSON Schema copies and hardcoded example envelopes were removed (use native `describeTool` for exact TypeScript input/output declarations).
+
+### Changed
+- Widen `@earendil-works/pi-*` `peerDependencies` from `~1.3.0` to `>=1.3.0 <2.0.0` and support Pi 1.7's `max` thinking level on named `pi-*` harnesses.
+- Flatten `external_delegate`'s input schema (removing the triplicated root `anyOf`/`not` wrapper), cutting its JSON schema size by ~67% while keeping runtime validation of `role` vs legacy `subagent_type`.
+- Update `CODEX_MODEL_PRICES_USD_PER_MILLION` to cover the current Codex CLI (`0.172.0`) model crop (`gpt-6.2-*`, `gpt-6.1-*`, `gpt-6-*`, `gpt-5.6-*`) and active `gpt-5.4` family rates.
+- Disclose `untrusted_project_danger` in receipts, run banners, and delegation cards when launching a `danger` external CLI inside an untrusted project (warn-only; nothing is blocked).
+
+### Fixed
+- Extend run-record secret redaction (`redactSecretText`) to mask raw Anthropic, OpenAI, GitHub, and Slack token prefixes in free text.
+- Resolve project `defaultHarness` and trust state in `before_agent_start` so the first delegation card in a trusted project reflects project overrides accurately.
+- Tighten Antigravity (`agy`) transient retry matching so hard authentication failures and generic timeouts fail immediately instead of retrying.
+- Shorten process-group `FORCE_KILL_DELAY_MS` from 3s to 2s to give stubborn children more flush margin inside the 4s session-shutdown grace window.
+
 ## [0.7.0-external.0] - 2026-11-25
 
 ### Changed
