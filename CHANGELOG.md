@@ -2,6 +2,13 @@
 
 All notable changes to pi-flow external are documented here.
 
+## [0.8.0-external.1] - 2026-11-29
+
+### Changed
+- Revise `README.md` for first-time visitors across GitHub, npm, and `pi.dev/packages`: lead with value proposition and differentiators, consolidate supported harnesses and permissions into one table, fix the Pi host requirement (`>=1.3.0 <2.0.0`), streamline the quickstart, move historical migration/retirement notes into a compact linked section, and use absolute GitHub URLs so links render reliably on all package registries.
+- Reorganize `docs/README.md` into a progressive user journey (Start Here, Everyday Use & Workflows, Programmatic Integration, Upgrading & Migrations, and Maintainers & Archives).
+- Expand `package.json` `description` and `keywords` for clearer discovery on npm and `pi.dev/packages`.
+
 ## [0.8.0-external.0] - 2026-11-29
 
 ### Breaking
