@@ -19,7 +19,7 @@ process.once("exit", () => {
 function help() {
   console.log(`Usage: npm run e2e -- [options]
 
-  --backend <claude|codex|agy|muse|pi>  external backend (default: codex)
+  --backend <claude|codex|agy|pi>       external backend (default: codex)
   --harness <name>              required with --backend pi: a pi-* harness already registered in your own real settings.json version 5
   --model <id>                  child model (backend default when omitted; ignored for pi, which pins its own)
   --thinking <level>            child thinking (default: high; ignored for pi, which pins its own)
@@ -560,21 +560,7 @@ async function runInterrupt({ agentTool, runsTool, ctx }, { role, harnessName, p
   );
 }
 
-/**
- * Muse reports a real, resumable sessionId (verified: a second real
- * `exec --session-id` call recalled a fact only told to the first) but has
- * never been observed to report usage/cost on any run; a successful receipt
- * should therefore carry a sessionId while usage stays honestly unknown
- * rather than a fabricated zero-known or estimated cost.
- */
-function assertReceiptSemantics(options, summary) {
-  if (options.backend === "muse") {
-    assert(typeof summary?.sessionId === "string" && summary.sessionId.length > 0, `Muse receipt missing a non-empty sessionId: ${JSON.stringify(summary)}`);
-    const usage = summary?.usage;
-    assert(usage?.costKnown === false, `Muse receipt usage.costKnown was not false (unknown, not fabricated): ${JSON.stringify(usage)}`);
-    assert(usage?.costEstimated === false, `Muse receipt usage.costEstimated was not false: ${JSON.stringify(usage)}`);
-  }
-}
+function assertReceiptSemantics(_options, _summary) {}
 
 async function runDeterministic(options) {
   const isPi = options.backend === "pi";

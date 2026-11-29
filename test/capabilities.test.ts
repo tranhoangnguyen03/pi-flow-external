@@ -18,9 +18,6 @@ import {
   buildCodexArgs,
 } from "../src/core/codex.ts";
 import {
-  buildMuseArgs,
-} from "../src/core/muse.ts";
-import {
   PARENT_CONTEXT_MAX_BYTES,
 } from "../src/core/parent-context.ts";
 import {
@@ -36,7 +33,6 @@ const ALL_BACKENDS: readonly SubagentBackend[] = [
   "claude",
   "codex",
   "agy",
-  "muse",
   "pi",
 ];
 
@@ -60,27 +56,24 @@ describe("BACKEND_CAPABILITIES adapter conformance", () => {
       claude: (extra: object) => buildClaudeArgs({ profile: profile("claude"), thinkingLevel: undefined, ...extra }),
       codex: (extra: object) => buildCodexArgs({ prompt: "p", profile: profile("codex"), thinkingLevel: undefined, ...extra }),
       agy: (extra: object) => buildAgyArgs({ profile: profile("agy"), thinkingLevel: undefined, ...extra }),
-      muse: (extra: object) => buildMuseArgs({ promptFilePath: "/tmp/p", workspace: "/tmp", profile: profile("muse"), thinkingLevel: "low", ...extra }),
     };
     const schemaOption = { claude: { outputSchema: schema }, agy: { outputSchema: schema },
-      codex: { outputSchemaPath: "/tmp/schema.json" }, muse: { schemaFilePath: "/tmp/schema.json" } } as const;
-    const resumeOption = { claude: { resumeSessionId: "sess-1" }, codex: { resumeSessionId: "sess-1" }, agy: { resumeConversationId: "sess-1" },
-      muse: { resumeSessionId: "sess-1" } } as const;
+      codex: { outputSchemaPath: "/tmp/schema.json" } } as const;
+    const resumeOption = { claude: { resumeSessionId: "sess-1" }, codex: { resumeSessionId: "sess-1" }, agy: { resumeConversationId: "sess-1" } } as const;
     const nested = {
       claude: { type: "assistant", message: { content: [{ type: "tool_use", name: "Agent" }] } },
       codex: { type: "item.completed", item: { type: "collab_tool_call" } },
       agy: { event: "step_update", step_update: { step_type: "subagent", subagent_info: { id: "sub-1" } } },
-      muse: { payload_type: "task.lifecycle.started", payload: { task_kind: "reminder.agent.skills" } },
       pi: { type: "tool_execution_start", toolName: "external_delegate" },
     } as const;
-    const costKind = { claude: "native", pi: "native", codex: "estimated", agy: "unknown", muse: "unknown" };
+    const costKind = { claude: "native", pi: "native", codex: "estimated", agy: "unknown" };
     for (const backend of ALL_BACKENDS) {
       const cap = BACKEND_CAPABILITIES[backend];
       const build = backend === "pi" ? undefined : args[backend];
       // Structured output: the advertised flag appears only when a schema is requested.
       if (backend === "pi") expect(cap.workflowChildSchema).toEqual({ support: "supported", mechanism: "injected_tool" });
       else {
-        const flag = backend === "codex" || backend === "muse" ? "--output-schema" : "--json-schema";
+        const flag = backend === "codex" ? "--output-schema" : "--json-schema";
         expect(build!(schemaOption[backend]), backend).toContain(flag);
         expect(build!({}), backend).not.toContain(flag);
       }

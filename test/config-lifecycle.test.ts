@@ -83,7 +83,7 @@ describe("config lifecycle", () => {
     const root = fixture({ version: 5, defaultHarness: "claude", disabledHarnesses: ["codex"], roles: { reviewer: { enabled: false } } });
     expect(() => setHarnessEnabled(root, "claude", false)).toThrow(/global default/);
     expect(() => setDefaultHarness(root, "codex")).toThrow(/disabled.*harness enable codex/);
-    expect(() => setHarnessEnabled(root, "muse", false, { harness: "muse", source: "project", projectPath: "/p" })).toThrow(/project default/);
+    expect(() => setHarnessEnabled(root, "agy", false, { harness: "agy", source: "project", projectPath: "/p" })).toThrow(/project default/);
 
     setHarnessEnabled(root, "codex", true);
     expect(saved(root).disabledHarnesses).toEqual([]);

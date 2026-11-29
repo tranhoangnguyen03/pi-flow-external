@@ -369,7 +369,7 @@ export function resolveDefaultHarness(
   return { harness: global, source: "global", projectPath: project.path, diagnostics };
 }
 
-let lastResolvedDefaultHarness: { cwd: string; value: EffectiveDefaultHarness } | undefined;
+let lastResolvedDefaultHarness: { cwd: string; trusted: boolean; value: EffectiveDefaultHarness } | undefined;
 
 /** Resolve with a live extension context and remember it for render paths. */
 export function resolveCtxDefaultHarness(
@@ -383,7 +383,7 @@ export function resolveCtxDefaultHarness(
     trusted = false;
   }
   const value = resolveDefaultHarness(global, ctx.cwd, trusted);
-  lastResolvedDefaultHarness = { cwd: ctx.cwd, value };
+  lastResolvedDefaultHarness = { cwd: ctx.cwd, trusted, value };
   return value;
 }
 
@@ -394,4 +394,9 @@ export function resolveCtxDefaultHarness(
  */
 export function renderDefaultHarness(global: string, cwd: string): string {
   return lastResolvedDefaultHarness?.cwd === cwd ? lastResolvedDefaultHarness.value.harness : global;
+}
+
+/** Recall the last observed trust state for `cwd` on render paths, or undefined if not yet observed. */
+export function renderProjectTrusted(cwd: string): boolean | undefined {
+  return lastResolvedDefaultHarness?.cwd === cwd ? lastResolvedDefaultHarness.trusted : undefined;
 }

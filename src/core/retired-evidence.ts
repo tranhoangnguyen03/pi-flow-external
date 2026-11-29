@@ -1,4 +1,4 @@
-// Read-only decoders for historical Grok and OpenCode run evidence. They never launch a CLI.
+// Read-only decoders for historical Grok, Muse, and OpenCode run evidence. They never launch a CLI.
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
 }
@@ -67,4 +67,29 @@ export function opencodeActivityFromEvent(event: Record<string, unknown>): strin
     return `opencode failed: ${message || (typeof error?.type === "string" && error.type ? error.type : "unknown error")}`;
   }
   return extractOpencodeText(event);
+}
+
+export function museActivityFromEvent(envelope: Record<string, unknown>): string | undefined {
+  const payload = asRecord(envelope.payload);
+  if (!payload) return undefined;
+  if (envelope.payload_type === "tool.result") {
+    const facts = asRecord(payload.correlation_facts);
+    const toolName = typeof facts?.tool_name === "string" && facts.tool_name ? facts.tool_name : "tool";
+    for (const candidate of [payload.text, payload.command, payload.path, payload.file_path, payload.query]) {
+      if (typeof candidate === "string" && candidate.trim()) return `${toolName} ${candidate.replace(/\s+/g, " ").trim()}`;
+    }
+    return toolName;
+  }
+  if (envelope.payload_type === "task.lifecycle.status") {
+    const event = asRecord(payload.event);
+    return typeof event?.message === "string" && event.message.trim() ? event.message.trim() : undefined;
+  }
+  if (envelope.payload_type === "run.output.delta") {
+    return typeof payload.text === "string" && payload.text ? payload.text : undefined;
+  }
+  if (envelope.payload_type === "run.terminal.failed") {
+    const reason = typeof payload.reason === "string" && payload.reason.trim() ? payload.reason.trim() : undefined;
+    return `muse failed: ${reason ?? "run did not complete"}`;
+  }
+  return undefined;
 }

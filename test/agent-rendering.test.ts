@@ -4,6 +4,7 @@ import type { Component } from "@earendil-works/pi-tui";
 import { describe, expect, it } from "vitest";
 import { createSubagentExtension } from "../src/pi-subagent.ts";
 import { formatExternalRoleHelp } from "../src/prompts.ts";
+import { resolveCtxDefaultHarness } from "../src/settings.ts";
 import type { SubagentToolDetails, WorkflowToolDetails } from "../src/types.ts";
 import { setupPiSubagentTestHarness } from "./helpers/pi-subagent-harness.ts";
 
@@ -74,6 +75,11 @@ describe("delegation transparency rendering", () => {
     expect(callText).not.toContain("Context");
     const sharedCall = tool.renderCall?.({ ...callArgs, context: { mode: "recent", turns: 5 } }, theme, { ...callContext, state: {} });
     expect(renderToText(sharedCall!)).toContain("Context recent · up to 5 user turns");
+    resolveCtxDefaultHarness("agy", { cwd, isProjectTrusted: () => false });
+    expect(renderToText(tool.renderCall?.(callArgs, theme, { ...callContext, state: {} })!)).toContain("(untrusted project)");
+    expect(renderToText(tool.renderCall?.({ ...callArgs, permission: "readonly" }, theme, { ...callContext, state: {} })!)).not.toContain("(untrusted project)");
+    resolveCtxDefaultHarness("agy", { cwd, isProjectTrusted: () => true });
+    expect(renderToText(tool.renderCall?.(callArgs, theme, { ...callContext, state: {} })!)).not.toContain("(untrusted project)");
 
     unlinkSync(profilePath);
     const cachedCall = tool.renderCall?.(callArgs, theme, callContext);

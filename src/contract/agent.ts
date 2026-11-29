@@ -23,7 +23,7 @@ const agentParameterFields = {
   })),
   harness: Type.Optional(Type.String({
     minLength: 1,
-    description: "Optional harness override: agy, claude, codex, muse, or a registered named pi-* harness. Omit to use the effective default harness: a trusted project override (.pi/pi-flow-external/settings.json) when present, else the global defaultHarness setting.",
+    description: "Optional harness override: agy, claude, codex, or a registered named pi-* harness. Omit to use the effective default harness: a trusted project override (.pi/pi-flow-external/settings.json) when present, else the global defaultHarness setting.",
   })),
   subagent_type: Type.Optional(Type.String({
     minLength: 1,
@@ -32,7 +32,7 @@ const agentParameterFields = {
   permission: Type.Optional(
     Type.Union([Type.Literal("readonly"), Type.Literal("edit"), Type.Literal("danger")], {
       description:
-        "Optional permission tier. Omit to use the global defaultPermission (danger unless changed). A role does not grant or limit this. codex maps it to --sandbox, claude maps it to a headless permission mode, muse maps it to approval/sandbox flags, and pi maps it to a curated tool list (not an OS sandbox). Antigravity accepts only danger; readonly and edit are rejected.",
+        "Optional permission tier. Omit to use the global defaultPermission (danger unless changed). A role does not grant or limit this. codex maps it to --sandbox, claude maps it to a headless permission mode, and pi maps it to a curated tool list (not an OS sandbox). Antigravity accepts only danger; readonly and edit are rejected.",
     }),
   ),
   max_budget_usd: Type.Optional(
@@ -50,22 +50,10 @@ const agentParameterFields = {
   ),
 };
 
-// Pi's codemode declaration renderer evaluates a root anyOf before properties,
-// so each selector branch repeats the shared properties and required fields.
-export const agentToolParameters = Type.Object(agentParameterFields, {
-  anyOf: [
-    {
-      properties: agentParameterFields,
-      required: ["description", "prompt", "role"],
-      not: { required: ["subagent_type"] },
-    },
-    {
-      properties: agentParameterFields,
-      required: ["description", "prompt", "subagent_type"],
-      not: { anyOf: [{ required: ["role"] }, { required: ["harness"] }] },
-    },
-  ],
-});
+// Flat object schema keeps the per-turn tool declaration small and avoids
+// root anyOf/not constructs that some providers strip or reject. Selector
+// mutual exclusion (role vs legacy subagent_type) is enforced at runtime.
+export const agentToolParameters = Type.Object(agentParameterFields);
 
 export type AgentToolParams = Static<typeof agentToolParameters>;
 
@@ -74,13 +62,14 @@ export const agentOutputSchema = contractEnvelope(EXTERNAL_DELEGATE_TOOL, Type.L
 export type AgentReceipt = Static<typeof agentOutputSchema>;
 
 /** Only registry-confirmed entries may supply a public handle. Never infer liveness from disk. */
-export function agentReceipt({ entry, integrity = "unknown", error, inspectable = true }: {
+export function agentReceipt({ entry, integrity = "unknown", error, inspectable = true, warnings: extraWarnings = [] }: {
   entry?: RegisteredRunEntry;
   integrity?: EvidenceIntegrity;
   error?: PublicError;
   inspectable?: boolean;
+  warnings?: string[];
 }): AgentReceipt & JsonObject {
-  const warnings: string[] = [];
+  const warnings: string[] = [...extraWarnings];
   let run = null;
   if (entry) {
     const built = liveAgentRun(entry, { integrity, inlineBudget: INLINE_RESULT_BYTES, inspectable });

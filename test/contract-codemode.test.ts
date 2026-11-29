@@ -111,8 +111,8 @@ it("discovers the actual external_delegate input and return declaration through 
   expect(declaration).not.toContain("args: { [key: string]: unknown; }");
   expect(declaration).toContain("description: string;");
   expect(declaration).toContain("prompt: string;");
-  expect(declaration).toContain("role: string;");
-  expect(declaration).toContain("subagent_type: string;");
+  expect(declaration).toContain("role?: string;");
+  expect(declaration).toContain("subagent_type?: string;");
   expect(declaration).toContain("harness?: string;");
   expect(declaration).toContain("context?:");
   expect(declaration).toContain("permission?:");

@@ -31,7 +31,7 @@ import { createSubagentExtension } from "../../src/pi-subagent.ts";
 export const packageRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 
 export type FauxModelDef = { id: string; name: string; reasoning: boolean };
-type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh";
+type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 type CreateSessionOptions = {
   codemode?: boolean;
   extensions?: ExtensionFactory[];

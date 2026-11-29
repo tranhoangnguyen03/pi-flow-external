@@ -86,6 +86,7 @@ describe("createRunRecord", () => {
       clientSecret: "nested-secret",
       tokenCount: 42,
       message: "Authorization: Bearer inline-secret PASSWORD=hunter2 API_KEY=sk-bare",
+      rawTokens: "leaked sk-ant-api03-secretvalue12345 sk-proj-openaisecret123456 ghp_1234567890abcdefghijkl github_pat_11abcdef0123456789_xyz xoxb-123456-abcdef keep sk-short",
     });
     await record.finish({
       status: "succeeded",
@@ -98,6 +99,12 @@ describe("createRunRecord", () => {
     expect(persisted).not.toContain("github-secret");
     expect(persisted).not.toContain("should-not-survive");
     expect(persisted).not.toContain("nested-secret");
+    expect(persisted).not.toContain("sk-ant-api03-secretvalue12345");
+    expect(persisted).not.toContain("sk-proj-openaisecret123456");
+    expect(persisted).not.toContain("ghp_1234567890abcdefghijkl");
+    expect(persisted).not.toContain("github_pat_11abcdef0123456789_xyz");
+    expect(persisted).not.toContain("xoxb-123456-abcdef");
+    expect(persisted).toContain("sk-short");
     expect(persisted).not.toContain("inline-secret");
     expect(persisted).not.toContain("hunter2");
     expect(persisted).not.toContain("sk-bare");

@@ -230,12 +230,10 @@ export function buildAgyArgs({
   return args;
 }
 
-/** Infra-classified agy failures worth one bounded retry (auth/eligibility/network).
- * Agent-level failures (task errors, protocol errors, aborts, timeouts) must not match. */
+/** Infra-classified agy failures worth one bounded retry (eligibility/network).
+ * Agent-level failures, hard auth errors, aborts, and timeouts must not match. */
 const TRANSIENT_AGY_FAILURE_PATTERNS: RegExp[] = [
-  /authentication failed/i,
   /eligibility check failed/i,
-  /operation timed out/i,
   /\b(ETIMEDOUT|ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN)\b/,
 ];
 

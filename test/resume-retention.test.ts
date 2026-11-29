@@ -45,20 +45,10 @@ describe("resume resolution", () => {
     const root = tempRoot();
     const runsDir = join(root, "runs");
     writeRecord(runsDir, "run_grok", { backend: "grok", sessionId: "grok-sess-1" });
-
-    const mismatched = await resolveResume(runsDir, "run_grok", "claude");
-    expect(mismatched).toEqual({ error: expect.stringMatching(/retired backend "grok"/) });
-  });
-
-  it("resolves a recorded muse session id (verified against a real muse exec --session-id recall) and rejects resuming it from another backend", async () => {
-    const root = tempRoot();
-    const runsDir = join(root, "runs");
     writeRecord(runsDir, "run_muse", { backend: "muse", sessionId: "muse-sess-1" });
-    const resolved = await resolveResume(runsDir, "run_muse", "muse");
-    expect(resolved.session).toEqual({ runId: "run_muse", sessionId: "muse-sess-1", backend: "muse" });
 
-    const mismatched = await resolveResume(runsDir, "run_muse", "claude");
-    expect(mismatched.error).toMatch(/same backend/);
+    expect(await resolveResume(runsDir, "run_grok", "claude")).toEqual({ error: expect.stringMatching(/retired backend "grok"/) });
+    expect(await resolveResume(runsDir, "run_muse", "claude")).toEqual({ error: expect.stringMatching(/retired backend "muse"/) });
   });
 
   it("rejects unknown or incomplete records and malformed ids", async () => {

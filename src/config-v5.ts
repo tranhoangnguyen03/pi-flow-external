@@ -21,7 +21,7 @@ export function knownHarnessShape(name: string): boolean { return cliHarness(nam
 export function objectRecord(value: unknown): value is Record<string, unknown> { return !!value && typeof value === 'object' && !Array.isArray(value); }
 
 export function reasoningLevels(harness: string): string[] {
-  return harness==='claude'?['low','medium','high','xhigh','max']:harness==='codex'?['minimal','low','medium','high','xhigh']:harness==='agy'?['off','minimal','low','medium','high','xhigh','max']:harness==='muse'?['minimal','low','medium','high','xhigh']:['off','minimal','low','medium','high','xhigh'];
+  return harness==='claude'?['low','medium','high','xhigh','max']:harness==='codex'?['minimal','low','medium','high','xhigh']:harness==='muse'?['minimal','low','medium','high','xhigh']:['off','minimal','low','medium','high','xhigh','max'];
 }
 
 export function executionProblems(value: unknown, harness: string, scope: 'harness' | 'binding' = 'binding'): string[] {

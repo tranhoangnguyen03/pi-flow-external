@@ -295,10 +295,7 @@ function backendAuthority(backend: string, permission: string): string {
   if (backend === "claude") {
     return `Claude headless permission mode · call tier ${permission}. readonly and edit deny Bash headlessly. Role names do not raise the tier.`;
   }
-  if (backend === "codex") {
-    return `Codex --sandbox axis · call tier ${permission}; never automatically retried by this extension.`;
-  }
-  return `Muse exec approvals bypassed headless · call tier ${permission}; readonly adds --disable-write --disable-shell, danger uses --yolo (also trusts the workspace).`;
+  return `Codex --sandbox axis · call tier ${permission}; never automatically retried by this extension.`;
 }
 
 type Notice = { message: string; level: "info" | "warning" | "error" };

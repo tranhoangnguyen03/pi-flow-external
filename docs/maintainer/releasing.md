@@ -93,8 +93,8 @@ Inspect the dry-run manifest: expected version and files, including
 operational docs. Development E2E scripts and tests must not be shipped.
 
 Run the essential real-provider gate from [`field-testing.md`](field-testing.md)
-before merging: all four direct CLI checks are mandatory (`agy`, `claude`,
-`codex`, `muse`), plus their workflow receipts, and one named Pi
+before merging: all three direct CLI checks are mandatory (`agy`, `claude`,
+`codex`), plus their workflow receipts, and one named Pi
 harness direct plus workflow receipt when a real harness is registered. Add the routing smoke when
 discovery, coordinator guidance, or slash commands changed, the configuration
 surface check and task-based modal/RPC/headless checks when settings, roles, or conversion changed, and the nested

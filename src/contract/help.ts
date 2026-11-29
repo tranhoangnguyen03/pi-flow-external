@@ -1,13 +1,9 @@
 import { StringEnum } from "@earendil-works/pi-ai";
-import { Type, type Static, type TSchema } from "typebox";
-import { buildCapabilityRecord } from "../core/capabilities.ts";
+import { Type, type Static } from "typebox";
 import { EXTERNAL_DELEGATE_TOOL, EXTERNAL_WORKFLOW_TOOL } from "../tool-names.ts";
-import { USAGE_ONE_AGENT, usageWorkflowScript } from "../prompts.ts";
-import { workflowToolParameters } from "../workflow/source.ts";
-import { agentOutputSchema, agentToolParameters } from "./agent.ts";
 import { contractEnvelope, strings } from "./envelope.ts";
-import { EXTERNAL_RUNS_ACTION_SPECS, EXTERNAL_RUNS_EXAMPLES, externalRunsOutputSchema, externalRunsParameters } from "./runs.ts";
-import { formatWorkflowHelpersLine, HANDLED_CHILD_FAILURES, WORKFLOW_HELPERS, workflowOutputSchema } from "./workflow.ts";
+import { EXTERNAL_RUNS_ACTION_SPECS } from "./runs.ts";
+import { formatWorkflowHelpersLine, WORKFLOW_HELPERS } from "./workflow.ts";
 
 export const EXTERNAL_HELP_TOOL = "external_help" as const;
 export const EXTERNAL_HELP_TOPICS = ["usage", "roles", "permissions", "workflow", "contracts", "capabilities"] as const;
@@ -30,7 +26,7 @@ export const externalHelpParameters = Type.Object({
   }),
   harness: Type.Optional(Type.String({
     description:
-      "Optional harness filter for roles, permissions, or capabilities: agy, claude, codex, muse, or a registered pi-* harness. Omit on capabilities for the compact index. usage, workflow, and contracts describe every harness.",
+      "Optional harness filter for roles, permissions, or capabilities: agy, claude, codex, or a registered pi-* harness. Omit on capabilities for the compact index. usage, workflow, and contracts describe every harness.",
   })),
   tool: Type.Optional(Type.String({
     description:
@@ -39,8 +35,6 @@ export const externalHelpParameters = Type.Object({
 });
 
 export type ExternalHelpParams = Static<typeof externalHelpParameters>;
-
-const schemaObject = Type.Record(Type.String(), Type.Unknown());
 
 export const contractIndexToolSchema = Type.Object({
   name: strings(...PUBLIC_TOOL_NAMES),
@@ -58,14 +52,6 @@ export const contractIndexSchema = Type.Object({
 });
 
 export type ContractIndex = Static<typeof contractIndexSchema>;
-
-export const contractExampleSchema = Type.Object({
-  label: Type.String(),
-  input: schemaObject,
-  output: schemaObject,
-});
-
-export type ContractExample = Static<typeof contractExampleSchema>;
 
 export const workflowHelpersSchema = Type.Object({
   functions: Type.Object({
@@ -85,10 +71,7 @@ export const toolContractDetailSchema = Type.Object({
   registered: Type.Boolean(),
   actions: Type.Array(Type.String()),
   purpose: Type.String(),
-  input: schemaObject,
-  output: schemaObject,
   semantics: Type.Array(Type.String()),
-  examples: Type.Array(contractExampleSchema),
   helpers: Type.Optional(workflowHelpersSchema),
 });
 
@@ -122,7 +105,7 @@ export const permissionTierCapabilitySchema = Type.Object({
 
 export const capabilityRecordSchema = Type.Object({
   harness: Type.String(),
-  backend: strings("agy", "claude", "codex", "muse", "pi"),
+  backend: strings("agy", "claude", "codex", "pi"),
   boundary: strings("external_cli", "pi_sdk"),
   configuration: Type.Object({
     state: strings("built_in", "registered", "invalid"),
@@ -203,62 +186,14 @@ export const CONTRACT_INDEX_RULES = [
 ] as const;
 
 export const CONTRACT_NATIVE_DISCOVERY_NOTE =
-  "Use native searchTools/describeTool for TS declarations; pass tool:'<name>' here for schemas and examples.";
-
-const EXAMPLE_OBSERVED_AT = "2026-10-02T00:00:00.000Z";
-
-const EXAMPLE_AGENT_RUN = {
-  runId: "run_example",
-  kind: "agent" as const,
-  live: false,
-  task: {
-    description: USAGE_ONE_AGENT.description,
-    profile: "claude/explorer",
-    backend: "claude",
-    harness: "claude",
-  },
-  state: { status: "done" as const, outcome: "succeeded" as const },
-  timing: { queuedAt: EXAMPLE_OBSERVED_AT, finishedAt: EXAMPLE_OBSERVED_AT, processDurationMs: 120 },
-  output: { available: true, finalAvailable: true, delivery: "inline" as const, value: "Entry points: index.ts, src/pi-subagent.ts" },
-  evidence: { integrity: "complete" as const },
-  refs: {
-    summary: { tool: "external_runs" as const, action: "inspect" as const, runIds: ["run_example"], view: "summary" as const },
-    final: { tool: "external_runs" as const, action: "inspect" as const, runIds: ["run_example"], view: "final" as const },
-    diagnostics: { tool: "external_runs" as const, action: "inspect" as const, runIds: ["run_example"], view: "diagnostics" as const },
-  },
-};
-
-const EXAMPLE_WORKFLOW_RUN = {
-  runId: "wf_example",
-  kind: "workflow" as const,
-  live: false,
-  task: { name: "parallel-review", source: "inline" as const },
-  state: { status: "done" as const, outcome: "succeeded" as const },
-  timing: { queuedAt: EXAMPLE_OBSERVED_AT, finishedAt: EXAMPLE_OBSERVED_AT },
-  output: {
-    available: true,
-    finalAvailable: true,
-    delivery: "inline" as const,
-    value: { settled: [{ ok: true, value: "mapped" }, { ok: false, runId: "run_review", outcome: "failed", message: "review failed" }] },
-  },
-  evidence: { integrity: "complete" as const },
-  children: { count: 2, failed: 1 },
-  refs: {
-    summary: { tool: "external_runs" as const, action: "inspect" as const, runIds: ["wf_example"], view: "summary" as const },
-    final: { tool: "external_runs" as const, action: "inspect" as const, runIds: ["wf_example"], view: "final" as const },
-    diagnostics: { tool: "external_runs" as const, action: "inspect" as const, runIds: ["wf_example"], view: "diagnostics" as const },
-  },
-};
+  "Use native searchTools/describeTool for TS declarations; pass tool:'<name>' here for behavioral semantics.";
 
 export interface PublicToolSpec {
   tool: PublicToolName;
   contractVersion: 1;
   actions: readonly string[];
   purpose: string;
-  input: TSchema;
-  output: TSchema;
   semantics: readonly string[];
-  examples: readonly ContractExample[];
   helpers?: typeof WORKFLOW_HELPERS;
 }
 
@@ -268,8 +203,6 @@ export const PUBLIC_TOOLS: Record<PublicToolName, PublicToolSpec> = {
     contractVersion: 1,
     actions: ["delegate"],
     purpose: "Delegate one task to an external CLI or registered Pi role.",
-    input: agentToolParameters,
-    output: agentOutputSchema,
     semantics: [
       "Select role (with optional harness) or legacy exact subagent_type, never both; subagent_type also forbids harness.",
       "Foreground ok:true means the child settled with status:'done' and a non-empty canonical result; background ok:true means accepted and registered.",
@@ -278,87 +211,18 @@ export const PUBLIC_TOOLS: Record<PublicToolName, PublicToolSpec> = {
       "Canonical output is inline up to 16 KiB UTF-8 JSON after secret redaction (warning 'output_redacted' when changed), else delivery:'reference' via refs.final.",
       "Context sharing ({mode:'recent',turns} or {mode:'full'}) excludes thinking, system instructions, and pending calls, rejects images/>1 MiB, and cannot combine with resume.",
     ],
-    examples: [
-      {
-        label: "foreground_success",
-        input: { ...USAGE_ONE_AGENT },
-        output: {
-          contractVersion: 1,
-          tool: EXTERNAL_DELEGATE_TOOL,
-          action: "delegate",
-          observedAt: EXAMPLE_OBSERVED_AT,
-          ok: true,
-          data: { run: EXAMPLE_AGENT_RUN },
-          warnings: [],
-        },
-      },
-      {
-        label: "typed_prelaunch_failure",
-        input: {
-          description: "Unknown role",
-          prompt: "Check /absolute/repo read-only.",
-          role: "missing_role",
-          harness: "claude",
-        },
-        output: {
-          contractVersion: 1,
-          tool: EXTERNAL_DELEGATE_TOOL,
-          action: "delegate",
-          observedAt: EXAMPLE_OBSERVED_AT,
-          ok: false,
-          data: { run: null },
-          warnings: [],
-          error: {
-            code: "selection_invalid",
-            message:
-              'Unknown external role "missing_role". Available roles: explorer, implementer, planner, qa, reviewer, worker. Nonstandard profile names must be selected with legacy subagent_type.',
-          },
-        },
-      },
-    ],
   },
   [EXTERNAL_WORKFLOW_TOOL]: {
     tool: EXTERNAL_WORKFLOW_TOOL,
     contractVersion: 1,
     actions: ["run"],
     purpose: "Run trusted JS orchestration across external roles.",
-    input: workflowToolParameters,
-    output: workflowOutputSchema,
     semantics: [
       "Provide exactly one non-empty source: script, name, or scriptPath; resumeFromRunId requires scriptPath.",
       "Every script starts with export const meta = { apiVersion: 1, name, description }, calls agent() at least once, awaits every started call, and returns JSON-serializable data.",
       "Foreground ok:true means the workflow root succeeded; if the script caught child failures, children.failed > 0 and warnings includes 'handled_child_failures'.",
       "Uncaught child failures or fatal errors resolve with ok:false and keep data.run; pre-registration source/script failures return data.run:null.",
       "All workflow children share one frozen invocation-time catalog and parent-context snapshot; earlier child results must be passed explicitly in prompts.",
-    ],
-    examples: [
-      {
-        label: "handled_child_failure_success",
-        input: { script: usageWorkflowScript() },
-        output: {
-          contractVersion: 1,
-          tool: EXTERNAL_WORKFLOW_TOOL,
-          action: "run",
-          observedAt: EXAMPLE_OBSERVED_AT,
-          ok: true,
-          data: { run: EXAMPLE_WORKFLOW_RUN },
-          warnings: [HANDLED_CHILD_FAILURES],
-        },
-      },
-      {
-        label: "unknown_saved_workflow",
-        input: { name: "missing-workflow" },
-        output: {
-          contractVersion: 1,
-          tool: EXTERNAL_WORKFLOW_TOOL,
-          action: "run",
-          observedAt: EXAMPLE_OBSERVED_AT,
-          ok: false,
-          data: { run: null },
-          warnings: [],
-          error: { code: "selection_invalid", message: 'Unknown saved workflow "missing-workflow". Available workflows: none.' },
-        },
-      },
     ],
     helpers: WORKFLOW_HELPERS,
   },
@@ -367,8 +231,6 @@ export const PUBLIC_TOOLS: Record<PublicToolName, PublicToolSpec> = {
     contractVersion: 1,
     actions: ["list", "inspect", "wait", "cancel"],
     purpose: "List, inspect, wait for, or cancel session-owned runs.",
-    input: externalRunsParameters,
-    output: externalRunsOutputSchema,
     semantics: [
       "ok:true means the supervision operation succeeded, even when an inspected or waited target run failed, was cancelled, or timed out.",
       ...EXTERNAL_RUNS_ACTION_SPECS.map((spec) => `${spec.label}: required [${spec.required.join(", ")}], optional [${spec.optional.join(", ") || "none"}]. ${spec.rule}`),
@@ -377,154 +239,18 @@ export const PUBLIC_TOOLS: Record<PublicToolName, PublicToolSpec> = {
       "wait spends its structured limitBytes copy in request order for in-memory non-truncated results (<=16 KiB JSON); all other and durable results use delivery:'reference'.",
       "Interrupting wait throws 'Run wait aborted' without cancelling pending runs.",
     ],
-    examples: [
-      {
-        label: "inspect_batch",
-        input: { ...EXTERNAL_RUNS_EXAMPLES.inspectBatch },
-        output: {
-          contractVersion: 1,
-          tool: "external_runs",
-          action: "inspect",
-          observedAt: EXAMPLE_OBSERVED_AT,
-          ok: true,
-          data: { mode: "batch", entries: [EXAMPLE_AGENT_RUN] },
-          warnings: [],
-        },
-      },
-      {
-        label: "inspect_single_final",
-        input: { ...EXTERNAL_RUNS_EXAMPLES.inspectSingle },
-        output: {
-          contractVersion: 1,
-          tool: "external_runs",
-          action: "inspect",
-          observedAt: EXAMPLE_OBSERVED_AT,
-          ok: true,
-          data: {
-            mode: "single",
-            runId: "run_example",
-            view: "final",
-            page: { text: "Entry points: index.ts, src/pi-subagent.ts", encoding: "text", complete: true },
-            finalAvailable: true,
-            outputStatus: "final",
-          },
-          warnings: [],
-        },
-      },
-      {
-        label: "wait_all",
-        input: { ...EXTERNAL_RUNS_EXAMPLES.wait },
-        output: {
-          contractVersion: 1,
-          tool: "external_runs",
-          action: "wait",
-          observedAt: EXAMPLE_OBSERVED_AT,
-          ok: true,
-          data: { mode: "all", completed: [EXAMPLE_AGENT_RUN], pending: [] },
-          warnings: [],
-        },
-      },
-      {
-        label: "typed_unavailable_failure",
-        input: { action: "inspect", runIds: ["run_missing"] },
-        output: {
-          contractVersion: 1,
-          tool: "external_runs",
-          action: "inspect",
-          observedAt: EXAMPLE_OBSERVED_AT,
-          ok: false,
-          data: null,
-          warnings: [],
-          error: { code: "run_unavailable", message: "Run is unknown or unavailable in this session" },
-        },
-      },
-    ],
   },
   [EXTERNAL_HELP_TOOL]: {
     tool: EXTERNAL_HELP_TOOL,
     contractVersion: 1,
     actions: ["help"],
     purpose: "Read-only help for usage, roles, permissions, workflows, contracts, and capabilities.",
-    input: externalHelpParameters,
-    output: externalHelpOutputSchema,
     semantics: [
       "Read-only discovery: spawns no CLIs, reads no credentials, calls no providers, and writes no files.",
       "Blank/whitespace harness and tool placeholders normalize to omitted (#62).",
       "Unknown harness on roles/permissions/capabilities or unknown tool on contracts returns ok:false with code 'selection_invalid' and data:null.",
       "Prose topics (usage, roles, permissions, workflow) return data:{topic, harness?, text}; contracts returns data:{topic:'contracts', index} or data:{topic:'contracts', tool, contract}; capabilities returns data:{topic:'capabilities', harness?, harnesses}.",
       "Capability readiness is always 'not_probed' (configuration does not prove installation or authentication); every harness returns PublicRun receipts while workflowChildSchema describes workflow agent({ schema }) support.",
-    ],
-    examples: [
-      {
-        label: "contracts_index",
-        input: { topic: "contracts" },
-        output: {
-          contractVersion: 1,
-          tool: EXTERNAL_HELP_TOOL,
-          action: "help",
-          observedAt: EXAMPLE_OBSERVED_AT,
-          ok: true,
-          data: {
-            topic: "contracts",
-            index: {
-              contractVersion: 1,
-              tools: [
-                {
-                  name: EXTERNAL_DELEGATE_TOOL,
-                  actions: ["delegate"],
-                  contractVersion: 1,
-                  purpose: "Delegate one task to an external CLI or registered Pi role.",
-                  registered: true,
-                },
-              ],
-              rules: [CONTRACT_INDEX_RULES[0]],
-              nativeDiscovery: CONTRACT_NATIVE_DISCOVERY_NOTE,
-            },
-          },
-          warnings: [],
-        },
-      },
-      {
-        label: "capabilities_detail",
-        input: { topic: "capabilities", harness: "claude" },
-        output: {
-          contractVersion: 1,
-          tool: EXTERNAL_HELP_TOOL,
-          action: "help",
-          observedAt: EXAMPLE_OBSERVED_AT,
-          ok: true,
-          data: {
-            topic: "capabilities",
-            harness: "claude",
-            harnesses: [
-              buildCapabilityRecord({
-                harness: "claude",
-                backend: "claude",
-                configuration: { state: "built_in", enabled: true },
-                options: { effectiveUid: 501, defaultPermission: "danger" },
-              }),
-            ],
-          },
-          warnings: [],
-        },
-      },
-      {
-        label: "unknown_tool_selector",
-        input: { topic: "contracts", tool: "unknown_tool" },
-        output: {
-          contractVersion: 1,
-          tool: EXTERNAL_HELP_TOOL,
-          action: "help",
-          observedAt: EXAMPLE_OBSERVED_AT,
-          ok: false,
-          data: null,
-          warnings: [],
-          error: {
-            code: "selection_invalid",
-            message: 'Unknown public tool "unknown_tool". Public tools: external_delegate, external_workflow, external_runs, external_help.',
-          },
-        },
-      },
     ],
   },
 };
@@ -571,14 +297,7 @@ export function buildToolContractDetail(tool: PublicToolName, workflowEnabled: b
     registered: tool === EXTERNAL_WORKFLOW_TOOL ? workflowEnabled : true,
     actions: [...spec.actions],
     purpose: spec.purpose,
-    input: spec.input as unknown as Record<string, unknown>,
-    output: spec.output as unknown as Record<string, unknown>,
     semantics: [...spec.semantics],
-    examples: spec.examples.map((example) => ({
-      label: example.label,
-      input: example.input,
-      output: example.output,
-    })),
     ...(spec.helpers
       ? {
           helpers: {
@@ -606,12 +325,7 @@ export function formatToolContractDetail(detail: ToolContractDetail): string {
   }
   lines.push(
     "",
-    "Validated examples:",
-    ...detail.examples.map(
-      (example) => `- ${example.label}:\n  input: ${JSON.stringify(example.input)}\n  output: ${JSON.stringify(example.output)}`,
-    ),
-    "",
-    `Raw JSON Schemas are in structuredContent.data.contract.{input,output}; use describeTool(${JSON.stringify(detail.tool)}) in codemode for TypeScript declarations.`,
+    `Use describeTool(${JSON.stringify(detail.tool)}) in codemode for exact TypeScript input/output declarations.`,
   );
   return lines.join("\n");
 }

@@ -155,7 +155,9 @@ export function disabledHarnessMessage(harness: string, isDefault = false): stri
 }
 
 export function retiredHarnessMessage(harness: string, isDefault = false): string {
-  return `${isDefault ? "Default harness" : "Harness"} "${harness}" was retired in Flow 7. Choose a supported harness explicitly${isDefault ? " or update defaultHarness in project settings or with /external config harness default <harness>" : ""}. Use Flow 6.3.0-external.2 if you still need this backend.`;
+  const retiredIn = harness === "muse" ? "was retired" : "was retired in Flow 7";
+  const lastRelease = harness === "muse" ? "0.7.0-external.0" : "6.3.0-external.2";
+  return `${isDefault ? "Default harness" : "Harness"} "${harness}" ${retiredIn}. Choose a supported harness explicitly${isDefault ? " or update defaultHarness in project settings or with /external config harness default <harness>" : ""}. Use Flow ${lastRelease} if you still need this backend.`;
 }
 
 export type ExternalCatalog = ReturnType<typeof loadV5Catalog>;

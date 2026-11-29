@@ -11,7 +11,6 @@ cd /path/to/pi-flow-external
 claude --version
 codex --version
 agy --version
-muse --version
 ```
 
 The default lane needs no root Pi authentication at all (its root model is a faux, never-prompted placeholder). Only `--routing-smoke` needs a working root model:
@@ -26,13 +25,12 @@ Root Pi authentication is separate from each delegated CLI.
 
 ## Direct backend receipt
 
-A runtime release runs all four direct receipts: `agy`, `claude`, `codex`, and `muse`. During development, also run the backend you changed:
+A runtime release runs all three direct receipts: `agy`, `claude`, and `codex`. During development, also run the backend you changed:
 
 ```bash
 npm run e2e -- --backend claude
 npm run e2e -- --backend codex
 npm run e2e -- --backend agy
-npm run e2e -- --backend muse
 ```
 
 Each run creates a collision-safe (`randomUUID`-named) temporary fixture in an isolated agent directory, calls the `external_delegate` tool executor directly with an explicit `role`/`harness`, requires the exact expected result in the child's real result, checks for one complete `done` receipt, verifies that the fixture stayed clean, and removes its temporary files. Isolation is unconditional: for every backend above, an inherited `PI_CODING_AGENT_DIR` (such as the one exported in [Preparation](#preparation)) is ignored unless you pass `--agent-dir` explicitly — only `--backend pi` and `--routing-smoke` ever default to your real agent directory, since they only read it and never write into it. These isolated runner files are not the product catalog. A normal session start still writes zero role files under the user's `subagents/` directory.
@@ -44,13 +42,8 @@ Defaults:
 | Claude | `claude-sonnet-5` | `high` |
 | Codex | `gpt-5.6-sol` | `high` |
 | Antigravity | CLI default | CLI default (no `--effort` override) |
-| Muse | `muse-spark-1.3-contributor` | `high` |
 
 Override with `--model`/`--thinking`. If Antigravity’s configured default is unavailable, use `agy models` to choose an available model. For example, `--model gemini-3.8-flash-high --thinking native` passed direct and workflow checks on Antigravity CLI 1.5.16. Use `--keep` only when evidence inspection is necessary; it preserves sensitive output and the temporary path printed by the runner.
-
-Muse Code 1.3.0 accepts `none` in help text but its `meta` provider rejects `--reasoning-effort none`. Effective `thinking: off` therefore fails before launch with remediation; it is never silently mapped to minimal. Fresh v5 Muse roles use native effort unless configured; converted settings may retain `parent`. Set supported harness/binding effort (`minimal`, `low`, `medium`, `high`, or `xhigh`), or choose a supported root level when using `parent`. Clearing a binding pin still inherits the harness policy. Compatibility probes must invoke provider validation, not merely inspect `--help`.
-
-Muse's `meta` provider performs its own internal retries (observed up to 10 attempts with growing backoff on transient 503/504 errors) entirely inside the `muse` process; this is unrelated to and invisible from this extension's own no-auto-retry contract, and shows up only as activity narration (e.g. "retrying meta model stream in 60000ms (attempt 3/10)"). A run that never reports usage/cost is expected — Muse has never been observed to report either.
 
 Give the runner a bounded child timeout and a longer outer deadline, for example `--timeout-ms 120000` under a command limit of at least 180 seconds, so an outer kill never lands before the runner's own watchdog and cleanup.
 
@@ -66,13 +59,12 @@ This lane reads your real agent directory and does not write a role file for the
 
 ## Supervised workflow receipt
 
-When workflow runtime, scheduling, supervision, or tool integration changes, run the affected backend. Before a runtime release, run all four CLI workflow receipts and one named Pi harness workflow receipt:
+When workflow runtime, scheduling, supervision, or tool integration changes, run the affected backend. Before a runtime release, run all three CLI workflow receipts and one named Pi harness workflow receipt:
 
 ```bash
 npm run e2e -- --backend claude --workflow
 npm run e2e -- --backend codex --workflow
 npm run e2e -- --backend agy --workflow
-npm run e2e -- --backend muse --workflow
 npm run e2e -- --backend pi --harness pi-deepseek --workflow
 ```
 
@@ -86,7 +78,6 @@ When adapter cancellation, process-tree termination, partial output, or supervis
 npm run e2e -- --backend claude --interrupt
 npm run e2e -- --backend codex --interrupt
 npm run e2e -- --backend agy --interrupt
-npm run e2e -- --backend muse --interrupt
 ```
 
 The runner calls the `external_delegate` tool executor directly with `background: true`, polls `external_runs` until the run is observed `running`, cancels its stable ID with an explicit reason, waits for its `cancelled` outcome, and asks `external_runs` for every available output and diagnostic page. A very early cancellation may legitimately have diagnostics but no assistant text; the durable receipt must still be `aborted` with the exact reason. Do not retry a failure automatically. Use `--keep` for one deliberate evidence inspection, then remove the printed run root and temporary files.
@@ -95,8 +86,8 @@ The runner calls the `external_delegate` tool executor directly with `background
 
 There are two levels of routing check:
 
-- `npm run e2e -- --routing-smoke --backend <claude|codex|agy|muse>` (optionally `--workflow`/`--interrupt`) spawns a real `pi` CLI process with a real root model and gives it a single plain-language instruction naming the exact tool, role, and harness to call. It is a mechanical, automated check that the natural-language call-and-relay path (real root LLM → real tool call → real backend child) still works end to end. It requires real root Pi authentication (see Preparation) and is opt-in only — never the default backend gate — because the root model's tool-call decision is a live, provider-billed, non-deterministic step. `--root-model`/`--root-thinking` only apply here.
-- The broader, still-manual qualitative check below covers *discovery*, not just one named call: when role discovery, tool descriptions, or coordinator guidance changes, run three fresh Pi sessions against the current checkout and a read-only fixture. Ask for two named harnesses to review, two named harnesses to research, and a task split between Pi plus two named harnesses. Cover `agy`, `claude`, `codex`, and `muse` across those sessions, plus a registered named Pi harness when one is configured. For each session, verify that each requested external harness produced one complete `done` receipt through `role` plus `harness`, no help/discovery call was needed for the built-in roles, and the fixture stayed unchanged. An auth-blocked harness is not a pass.
+- `npm run e2e -- --routing-smoke --backend <claude|codex|agy>` (optionally `--workflow`/`--interrupt`) spawns a real `pi` CLI process with a real root model and gives it a single plain-language instruction naming the exact tool, role, and harness to call. It is a mechanical, automated check that the natural-language call-and-relay path (real root LLM → real tool call → real backend child) still works end to end. It requires real root Pi authentication (see Preparation) and is opt-in only — never the default backend gate — because the root model's tool-call decision is a live, provider-billed, non-deterministic step. `--root-model`/`--root-thinking` only apply here.
+- The broader, still-manual qualitative check below covers *discovery*, not just one named call: when role discovery, tool descriptions, or coordinator guidance changes, run three fresh Pi sessions against the current checkout and a read-only fixture. Ask for two named harnesses to review, two named harnesses to research, and a task split between Pi plus two named harnesses. Cover `agy`, `claude`, and `codex` across those sessions, plus a registered named Pi harness when one is configured. For each session, verify that each requested external harness produced one complete `done` receipt through `role` plus `harness`, no help/discovery call was needed for the built-in roles, and the fixture stayed unchanged. An auth-blocked harness is not a pass.
 
 Neither is a statistical regression comparison or a model-independent guarantee. Neither covers workflow routing or the omitted-`harness` default; use the workflow receipt above and a separate direct role request without `harness` for those paths.
 
@@ -159,7 +150,7 @@ Run when settings ownership, the role catalog, slash commands, or conversion beh
 
 ### Harness toggles and config routing
 
-In the disposable agent directory, use `/external config harness default claude`, then `/external config harness disable muse` (or toggle them in the modal: Make default on Claude Code; Turn off on Muse Code). Verify config lists Muse as disabled, doctor skips its readiness probe, and executable discovery omits it. Both `role: "worker", harness: "muse"` and legacy `subagent_type: "muse-worker"` (or canonical `muse/worker`) must reject without spawning. Repeat with a named Pi harness and a nonstandard exact override. Re-enable (`/external config harness enable muse` or Turn on) and confirm the saved registration and override are unchanged; individual `disabledProfiles` exclusions remain in effect.
+In the disposable agent directory, use `/external config harness default claude`, then `/external config harness disable agy` (or toggle them in the modal: Make default on Claude Code; Turn off on Antigravity). Verify config lists Antigravity as disabled, doctor skips its readiness probe, and executable discovery omits it. Both `role: "worker", harness: "agy"` and legacy `subagent_type: "agy-worker"` (or canonical `agy/worker`) must reject without spawning. Repeat with a named Pi harness and a nonstandard exact override. Re-enable (`/external config harness enable agy` or Turn on) and confirm the saved registration and override are unchanged; individual `disabledProfiles` exclusions remain in effect.
 
 Try disabling the effective default and selecting a disabled default: guided commands and the modal must refuse. Manually make the default disabled and verify delegation fails without choosing another harness. Confirm a running workflow retains its snapshot, while a new invocation (including replay) observes the toggle.
 Deterministic role creation uses `/external config role create NAME`; deterministic Pi harness registration uses `/external config harness create pi-NAME --model ...`; assisted interviews are explicit under `/external config role assist` and `/external config harness assist`. Superseded commands (`/external roles`, `/external role create`, `/external settings`, `/external config harnesses`, `/external config default`) must not launch old routes and must display the current replacement mapping in help.
@@ -225,8 +216,8 @@ Pi may create its own root files; opening the extension must not create `agent/p
 Before a runtime release:
 
 1. Run `npm run check`.
-2. Run all four direct backend receipts (`agy`, `claude`, `codex`, `muse`). All four are mandatory.
-3. Run all four supervised workflow receipts, plus one named Pi harness direct receipt and its workflow receipt when a real harness is registered.
+2. Run all three direct backend receipts (`agy`, `claude`, `codex`). All three are mandatory.
+3. Run all three supervised workflow receipts, plus one named Pi harness direct receipt and its workflow receipt when a real harness is registered.
 4. Run interruption checks for adapters whose cancellation/output path changed.
 5. Run `--routing-smoke` (mechanical) and the manual qualitative routing smoke when role discovery, tool descriptions, coordinator guidance, or slash commands changed. This configuration release requires that smoke. An auth-blocked lane is not a pass.
 6. Run the configuration surface check and task-based modal/RPC/headless acceptance checks when settings, the role catalog, slash commands, or conversion behavior changed.

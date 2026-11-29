@@ -9,7 +9,6 @@ const defaults = {
   claude: { model: "claude-sonnet-5", thinking: "high" },
   codex: { model: "gpt-5.6-sol", thinking: "high" },
   agy: {},
-  muse: { model: "muse-spark-1.3-contributor", thinking: "high" },
   // No fixed model/thinking default: a named pi harness pins its own model and
   // thinking in the caller's real settings.json (version 5) harnesses map;
   // --harness names which one.
@@ -54,7 +53,7 @@ export function parseArgs(argv) {
     else if (arg === "--help" || arg === "-h") options.help = true;
     else throw new Error(`Unknown option: ${arg}`);
   }
-  if (!Object.hasOwn(defaults, options.backend)) throw new Error("--backend must be claude, codex, agy, muse, or pi");
+  if (!Object.hasOwn(defaults, options.backend)) throw new Error("--backend must be claude, codex, agy, or pi");
   if (options.backend === "pi" && !options.harness) throw new Error("--backend pi requires --harness <name>, a pi-* harness already registered in your own real settings.json version 5");
   if (options.backend !== "pi" && options.harness) throw new Error("--harness only applies to --backend pi");
   if (options.permission !== undefined && !PERMISSION_TIERS.includes(options.permission)) {
@@ -73,7 +72,7 @@ export function parseArgs(argv) {
   if (!options.routingSmoke && (rootModelProvided || rootThinkingProvided)) {
     throw new Error("--root-model and --root-thinking only apply to --routing-smoke");
   }
-  // Only claude/codex/agy/muse get an isolated, disposable agent dir by
+  // Only claude/codex/agy get an isolated, disposable agent dir by
   // default: this script writes their temporary profile file into it itself,
   // so isolation is safe and desirable. This default is unconditional — an
   // inherited PI_CODING_AGENT_DIR from the caller's shell is deliberately

@@ -6,7 +6,6 @@ Supported harnesses:
 
 - **Claude Code** (`claude`)
 - **Codex CLI** (`codex`)
-- **Muse Code** (`muse`)
 - **Antigravity** (`agy`)
 - **Named Pi harnesses** (`pi-<label>`) — in-process, per-model configs you register yourself
 
@@ -29,7 +28,7 @@ You ask Pi to delegate work in plain chat. Every delegation combines three eleme
 ## Requirements &amp; Install
 
 1. **Host:** Pi `~1.3.0`.
-2. **External CLIs:** Install and authenticate any external CLI you want to use (`claude`, `codex`, `agy`, or `muse`). Pi and external CLIs manage authentication independently.
+2. **External CLIs:** Install and authenticate any external CLI you want to use (`claude`, `codex`, or `agy`). Pi and external CLIs manage authentication independently.
 
 Install globally:
 
@@ -112,7 +111,6 @@ Or using the default harness (`agy` — runs with full host access):
 | ---------- | ----------------------------------- | ------------------------- | ---------------------------------- | -------------------------------------------- |
 | `claude`   | ✅ `--permission-mode plan`          | ✅ `acceptEdits` (no bash) | ✅ `--dangerously-skip-permissions` | Root UID falls back to `auto`                |
 | `codex`    | ✅ `--sandbox read-only`             | ✅ `workspace-write`       | ✅ `danger-full-access`             | Native kernel sandbox                        |
-| `muse`     | ✅ `--disable-write --disable-shell` | ✅ Sandbox ON              | ✅ `--yolo`                         | Danger trusts workspace                      |
 | `agy`      | ❌ Rejected                          | ❌ Rejected                | ✅ Supported                        | Full host CLI; 1 infra retry on auth/network |
 | `pi-*`     | ✅ Curated read tools                | ✅ Curated edit tools      | ✅ Full SDK tools                   | Curated tool lists; not an OS sandbox        |
 

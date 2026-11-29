@@ -5,8 +5,7 @@ import { join } from "node:path";
 import { agyActivityFromEvent } from "./agy.ts";
 import { claudeActivityFromEvent, extractClaudeFinalText } from "./claude.ts";
 import { codexActivityFromEvent, extractCodexFinalText } from "./codex.ts";
-import { extractGrokAssistantText, grokActivityFromEvent, extractOpencodeText, opencodeActivityFromEvent } from "./retired-evidence.ts";
-import { museActivityFromEvent } from "./muse.ts";
+import { extractGrokAssistantText, grokActivityFromEvent, extractOpencodeText, opencodeActivityFromEvent, museActivityFromEvent } from "./retired-evidence.ts";
 import { ExpectedFlowError } from "./errors.ts";
 import { extractTextContent } from "./progress.ts";
 
