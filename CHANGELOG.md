@@ -2,7 +2,7 @@
 
 All notable changes to pi-flow external are documented here.
 
-## [Unreleased]
+## [0.8.0-external.0] - 2026-11-29
 
 ### Breaking
 - Muse Code (`muse`) is retired as an execution backend. Existing v5 settings, instruction overrides, and historical receipts remain readable and inspectable, but new launches and resume on `muse` are blocked with no fallback. Use `0.7.0-external.0` if you still need the Muse adapter.
