@@ -61,6 +61,19 @@ describe("pi-subagent agy backend", () => {
     for (const effort of ["backend-specific", "", "native", "parent"]) {
       expect(() => normalizeAgyEffort(effort)).toThrow(/unsupported.*effort/i);
     }
+    const suffixedArgs = buildAgyArgs({
+      profile: { name: "agy-reviewer", description: "Agy", backend: "agy", model: "gemini-4-neon-medium" },
+      thinkingLevel: "high",
+    });
+    expect(suffixedArgs).toContain("--model");
+    expect(suffixedArgs).toContain("gemini-4-neon-medium");
+    expect(suffixedArgs).not.toContain("--effort");
+    const defaultModelArgs = buildAgyArgs({
+      profile: { name: "agy-reviewer", description: "Agy", backend: "agy" },
+      thinkingLevel: "high",
+    });
+    expect(defaultModelArgs).not.toContain("--model");
+    expect(defaultModelArgs).toContain("--effort");
   });
 
   it("maps the subagent timeout to agy's Go duration print timeout", () => {
@@ -440,6 +453,32 @@ console.log(JSON.stringify({ event: 'result', result: { conversation_id: 'agy-er
       status: "interrupted",
       messages: [{ id: "answer-1", text: "useful partial finding" }],
     });
+  });
+
+  it("appends a config hint when agy rejects an invalid or retired model selection", async () => {
+    const binDir = join(tempDir, "bin-agy-invalid-model");
+    installFakeCli(binDir, "agy", `#!/usr/bin/env node
+process.exitCode = 1;
+console.log(JSON.stringify({ event: 'result', result: { conversation_id: '', status: 'ERROR', response: '', error: 'invalid model selection (--model "gemini-3.8-flash-high" --effort "high"): --effort is not supported for model "gemini-3.8-flash-high"', usage: { input_tokens: 0, output_tokens: 0, thinking_tokens: 0, cache_read_tokens: 0, total_tokens: 0 } } }));
+`, originalPathEnv);
+
+    const result = await spawnAgySubagent({
+      toolCallId: "agy-invalid-model",
+      description: "Agy invalid model",
+      prompt: "Run with retired model.",
+      profile: { name: "agy-error", description: "Agy error.", backend: "agy", model: "gemini-3.8-flash-high" },
+      thinkingLevel: "high",
+      ctx: { cwd } as ExtensionContext,
+      signal: undefined,
+      progressEnabled: false,
+      onProgress: undefined,
+      onUsage: () => undefined,
+    });
+
+    expect(result.details.status).toBe("error");
+    expect(result.details.error).toContain("invalid model selection");
+    expect(result.details.error).toContain('run "agy models"');
+    expect(result.details.error).toContain("/external config");
   });
 
   it("rejects an unsupported agy tier before process launch and keeps the receipt", async () => {

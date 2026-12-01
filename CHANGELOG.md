@@ -2,6 +2,12 @@
 
 All notable changes to pi-flow external are documented here.
 
+## [0.8.0-external.2] - 2026-12-01
+
+### Fixed
+- Omit `--effort` on Antigravity (`agy`) calls when the configured model ID already encodes an effort suffix (`-low`, `-medium`, `-high`, `-xhigh`, or `-max`), preventing `invalid model selection (... conflicts with --effort=...)` failures on `agy 1.5+` while keeping `--effort` for unset or non-suffixed models.
+- Append an actionable hint pointing to `agy models` and `/external config` when `agy` fails with `invalid model selection` (for example, retired model IDs).
+
 ## [0.8.0-external.1] - 2026-11-29
 
 ### Changed

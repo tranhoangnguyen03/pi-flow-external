@@ -178,6 +178,9 @@ export function agyPrintTimeout(timeoutMs: number | undefined): string | undefin
  * prints "flag provided but not defined: -X" plus a usage dump and exits before
  * the agent runs. Turn that into an actionable version hint instead.
  * --input-format (unconditional here) was added in agy 1.1.15. */
+// Models like gemini-4-neon-medium encode effort in the ID; agy 1.5+ rejects conflicting --effort.
+const AGY_EFFORT_SUFFIXED_MODEL = /-(?:low|medium|high|xhigh|max)$/i;
+
 export function agyFlagErrorHint(stderr: string): string | undefined {
   const match = /flags? provided but not defined: -([a-z0-9-]+)/i.exec(stderr);
   if (!match) {
@@ -221,7 +224,7 @@ export function buildAgyArgs({
     args.push("--model", profile.model);
   }
   const effort = normalizeAgyEffort(thinkingLevel);
-  if (effort) {
+  if (effort && !(profile.model && AGY_EFFORT_SUFFIXED_MODEL.test(profile.model.trim()))) {
     args.push("--effort", effort);
   }
   if (outputSchema !== undefined && outputSchema !== null) {
@@ -387,7 +390,11 @@ export async function spawnAgySubagent(params: {
     }
     if (terminalStatus !== "SUCCESS") {
       // Prefer agy's own failure reason over the generic exit-code error.
-      throw new Error(`agy failed with status ${terminalStatus}${terminalResult.error?.trim() ? `: ${terminalResult.error.trim()}` : ""}${exitSuffix}`);
+      const rawError = terminalResult.error?.trim();
+      const hint = rawError && /invalid model selection/i.test(rawError)
+        ? ' — run "agy models" and update agy model or set reasoning to native in /external config'
+        : "";
+      throw new Error(`agy failed with status ${terminalStatus}${rawError ? `: ${rawError}${hint}` : ""}${exitSuffix}`);
     }
     if (closeResult.code !== 0) {
       const stderr = closeResult.stderr.trim();
