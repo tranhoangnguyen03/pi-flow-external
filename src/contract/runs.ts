@@ -1,6 +1,5 @@
-import { StringEnum } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
-import { failureVariant, strings, successVariant } from "./envelope.ts";
+import { failureVariant, stringEnum, strings, successVariant } from "./envelope.ts";
 import { supervisedRunSchema } from "./run.ts";
 
 const TOOL = "external_runs";
@@ -19,17 +18,17 @@ export const MAX_WAIT_TARGETS = 100;
 export const MAX_BATCH_INSPECT_TARGETS = 20;
 
 export const externalRunsParameters = Type.Object({
-  action: StringEnum(EXTERNAL_RUNS_ACTIONS, {
+  action: stringEnum(EXTERNAL_RUNS_ACTIONS, {
     description: "List session runs and workflow roots, inspect evidence, wait for settlement, or cancel a run. Supply only fields for the chosen action.",
   }),
   runIds: Type.Optional(Type.Array(Type.String(), {
     maxItems: MAX_WAIT_TARGETS,
     description: `Target IDs (run_… or wf_…). Required for inspect (1-${MAX_BATCH_INSPECT_TARGETS}), wait (1-${MAX_WAIT_TARGETS}), and cancel (1).`,
   })),
-  view: Type.Optional(StringEnum(SINGLE_INSPECT_VIEWS, {
+  view: Type.Optional(stringEnum(SINGLE_INSPECT_VIEWS, {
     description: "Inspect only. With runIds, omitted view or summary returns batch mode even for one ID; other views require one ID and return single mode. Output includes partial text; diagnostics shows activity/errors; final is empty until verified success. Launch contains sensitive prompt and context; inspect explicitly.",
   })),
-  mode: Type.Optional(StringEnum(WAIT_MODES, {
+  mode: Type.Optional(stringEnum(WAIT_MODES, {
     description: "Wait only: any returns at first settlement. All (default) waits for every target unless a selected workflow fails, is cancelled, or times out. Check data.pending; wait never cancels those runs.",
   })),
   cursor: Type.Optional(Type.String({

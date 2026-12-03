@@ -32,7 +32,7 @@ class SafeMarkdown implements Component {
     this.markdown = new Markdown(text, paddingX, paddingY, getMarkdownTheme());
   }
 
-  render(width: number): string[] {
+  render(width: number): readonly string[] {
     try {
       return this.markdown.render(width);
     } catch {

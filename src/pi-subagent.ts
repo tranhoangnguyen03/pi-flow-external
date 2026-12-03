@@ -220,19 +220,26 @@ function cliExcludedLaunchers(argv: readonly string[]): Set<string> {
 }
 
 // Pi restores a resumed or tree-navigated session's tool loadout from its
-// transcript. A legacy name no longer registers, so its replacement stays off.
-// Activate the replacement for each legacy name the restored loadout declares,
-// unless the loadout also declares the replacement (it was then turned off on
-// purpose) or the command line excludes it. setActiveTools ignores a tool that
-// is not registered or not allowed.
-function restoreRenamedLaunchers(pi: ExtensionAPI, ctx: ExtensionContext, argv: readonly string[] = process.argv): void {
+// transcript. On Pi 1.3.x a legacy name no longer registers and its replacement
+// stays off; on Pi 1.4+ unmentioned extension tools auto-activate while removed
+// tools stay off. Activate the replacement for each legacy name the restored
+// loadout declares, unless the branch already mentions the replacement (added
+// or removed) or the command line excludes it. setActiveTools ignores a tool
+// that is not registered or not allowed.
+export function restoreRenamedLaunchers(pi: ExtensionAPI, ctx: ExtensionContext, argv: readonly string[] = process.argv): void {
   const declared = new Set(
     (getCurrentSystemMessage(ctx.sessionManager.buildSessionProjection().messages)?.toolsAdded ?? []).map((tool) => tool.name),
   );
+  const mentioned = new Set(declared);
+  for (const entry of ctx.sessionManager.getBranch()) {
+    if (entry.type !== "message" || entry.message.role !== "system") continue;
+    for (const tool of entry.message.toolsAdded ?? []) mentioned.add(tool.name);
+    for (const tool of entry.message.toolsRemoved ?? []) mentioned.add(tool.name);
+  }
   const active = pi.getActiveTools();
   const excluded = cliExcludedLaunchers(argv);
   const restored = RENAMED_LAUNCHERS
-    .filter(([legacy, current]) => declared.has(legacy) && !declared.has(current) && !active.includes(current) && !excluded.has(current))
+    .filter(([legacy, current]) => declared.has(legacy) && !mentioned.has(current) && !active.includes(current) && !excluded.has(current))
     .map(([, current]) => current);
   if (restored.length > 0) pi.setActiveTools([...active, ...restored]);
 }

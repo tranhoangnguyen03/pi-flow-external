@@ -1,4 +1,4 @@
-import { StringEnum, type JsonObject } from "@earendil-works/pi-ai";
+import type { JsonObject } from "@earendil-works/pi-ai";
 import { Type, type Static, type TSchema } from "typebox";
 import { ExpectedFlowError, FLOW_ERROR_CODES } from "../core/errors.ts";
 import { redactSecrets } from "../core/run-record.ts";
@@ -6,8 +6,21 @@ import { redactSecrets } from "../core/run-record.ts";
 /** Inline cap for a canonical value, in UTF-8 bytes of its redacted JSON. */
 export const INLINE_RESULT_BYTES = 16 * 1024;
 
-export const strings = <T extends string[]>(...values: T) => StringEnum(values);
-export const errorSchema = Type.Object({ code: StringEnum(FLOW_ERROR_CODES), message: Type.String() });
+/** Google-compatible string enum schema typed for TypeBox's `Static`. */
+export function stringEnum<const T extends readonly string[]>(
+  values: T,
+  options?: { description?: string; default?: T[number] },
+) {
+  return Type.Unsafe<T[number]>({
+    type: "string",
+    enum: [...values],
+    ...(options?.description !== undefined ? { description: options.description } : {}),
+    ...(options?.default !== undefined ? { default: options.default } : {}),
+  });
+}
+
+export const strings = <T extends string[]>(...values: T) => stringEnum(values);
+export const errorSchema = Type.Object({ code: stringEnum(FLOW_ERROR_CODES), message: Type.String() });
 export type PublicError = Static<typeof errorSchema>;
 
 const envelopeFields = (tool: string, action: TSchema) => ({ contractVersion: Type.Literal(1), tool: Type.Literal(tool), action, observedAt: Type.String(), warnings: Type.Array(Type.String()) });

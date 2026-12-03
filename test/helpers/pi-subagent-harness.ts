@@ -47,6 +47,8 @@ type CreateSessionOptions = {
   piHarnesses?: Record<string, { modelId: string; thinking?: ThinkingLevel }>;
   /** Seed the transcript with a tool loadout, as a session saved by an older install would carry. */
   transcriptToolNames?: string[];
+  /** Tools explicitly removed in the seeded transcript loadout. */
+  transcriptRemovedToolNames?: string[];
   /** The SDK `tools` option, as `--tools` passes it. */
   tools?: string[];
 };
@@ -211,11 +213,16 @@ const modelRegistry = new ModelRegistry(modelRuntime);
       settingsManager.setProjectTrusted(true);
     }
     const sessionManager = SessionManager.inMemory(cwd);
-    if (options.transcriptToolNames) {
+    if (options.transcriptToolNames || options.transcriptRemovedToolNames) {
       sessionManager.appendMessage({
         role: "system",
         content: "",
-        toolsAdded: options.transcriptToolNames.map((name) => ({ name, description: name, parameters: { type: "object", properties: {} } })),
+        ...(options.transcriptToolNames
+          ? { toolsAdded: options.transcriptToolNames.map((name) => ({ name, description: name, parameters: { type: "object", properties: {} } })) }
+          : {}),
+        ...(options.transcriptRemovedToolNames
+          ? { toolsRemoved: options.transcriptRemovedToolNames.map((name) => ({ name })) }
+          : {}),
         timestamp: Date.now(),
       } as Parameters<typeof sessionManager.appendMessage>[0]);
     }
@@ -303,7 +310,7 @@ const modelRegistry = new ModelRegistry(modelRuntime);
     return s.replace(/\x1b\[[0-9;]*m/g, "");
   }
 
-  function renderToText(component: { render: (width: number) => string[] }) {
+  function renderToText(component: { render: (width: number) => readonly string[] }) {
     return stripAnsi(component.render(200).join("\n"));
   }
 

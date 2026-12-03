@@ -1,7 +1,6 @@
-import { StringEnum } from "@earendil-works/pi-ai";
 import { Type, type Static } from "typebox";
 import { EXTERNAL_DELEGATE_TOOL, EXTERNAL_WORKFLOW_TOOL } from "../tool-names.ts";
-import { contractEnvelope, strings } from "./envelope.ts";
+import { contractEnvelope, stringEnum, strings } from "./envelope.ts";
 import { EXTERNAL_RUNS_ACTION_SPECS } from "./runs.ts";
 import { formatWorkflowHelpersLine, WORKFLOW_HELPERS } from "./workflow.ts";
 
@@ -20,7 +19,7 @@ export type PublicToolName = (typeof PUBLIC_TOOL_NAMES)[number];
 export const CONTRACT_INDEX_MAX_BYTES = 1536;
 
 export const externalHelpParameters = Type.Object({
-  topic: StringEnum(EXTERNAL_HELP_TOPICS, {
+  topic: stringEnum(EXTERNAL_HELP_TOPICS, {
     description:
       "Help topic: usage playbook, role descriptions/configured profile availability, harness permissions, workflow syntax and saved workflows, public tool contracts, or per-harness capabilities.",
   }),

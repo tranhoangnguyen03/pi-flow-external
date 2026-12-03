@@ -167,7 +167,7 @@ describe("permission tier argv mapping", () => {
   });
 
   it("renders tier, denial, and budget disclosure tags on receipts", () => {
-    const toText = (component: { render: (width: number) => string[] }) => (component.render(100) ?? []).join("\n");
+    const toText = (component: { render: (width: number) => readonly string[] }) => (component.render(100) ?? []).join("\n");
     // Synthetic advisory-tier node: exercises the renderer's generic capability.
     // Real agy runs always resolve to danger, so this shape is not a live agy state.
     const node = {
