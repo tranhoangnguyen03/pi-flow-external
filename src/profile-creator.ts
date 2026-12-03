@@ -342,6 +342,7 @@ export function registerProfileCreator(pi: ExtensionAPI, options: ProfileCreator
   const executeRoleCreator = roleTool.execute.bind(roleTool);
   pi.registerTool({
     ...roleTool,
+    defaultActive: false,
     async execute(...args) {
       try {
         return await executeRoleCreator(...args);
@@ -493,6 +494,7 @@ export function registerProfileCreator(pi: ExtensionAPI, options: ProfileCreator
   const executeHarnessCreator = harnessTool.execute.bind(harnessTool);
   pi.registerTool({
     ...harnessTool,
+    defaultActive: false,
     async execute(...args) {
       try {
         return await executeHarnessCreator(...args);
@@ -503,6 +505,7 @@ export function registerProfileCreator(pi: ExtensionAPI, options: ProfileCreator
   });
 
   pi.on("session_start", () => setCreatorActive(pi, null));
+  pi.on("session_tree", () => setCreatorActive(pi, null));
   pi.on("input", (event) => {
     if (event.source === "extension" && event.text === ROLE_INTERVIEW_PROMPT) {
       setCreatorActive(pi, ROLE_TOOL_NAME);

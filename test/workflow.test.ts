@@ -43,7 +43,7 @@ function stripAnsi(value: string): string {
   return value.replace(/\x1b\[[0-9;]*m/g, "");
 }
 
-function renderToText(component: { render: (width: number) => string[] }): string {
+function renderToText(component: { render: (width: number) => readonly string[] }): string {
   return stripAnsi(component.render(200).join("\n"));
 }
 

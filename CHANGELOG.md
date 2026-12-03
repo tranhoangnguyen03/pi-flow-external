@@ -2,6 +2,17 @@
 
 All notable changes to pi-flow external are documented here.
 
+## [0.8.0-external.3] - 2026-12-03
+
+### Fixed
+- Keep wizard-only creator tools (`pi_flow_role_create` and `pi_flow_harness_create`) inactive by default and across `/tree` navigation on Pi 1.4+ / 1.8 (`defaultActive: false` plus `session_tree` cleanup).
+- Respect `toolsRemoved` entries across the session branch when restoring renamed launcher tools (`Agent`/`workflow`), so explicitly disabled launchers stay off on Pi 1.4+ / 1.8.
+- Replace `@earendil-works/pi-ai`'s `StringEnum` in public tool parameter schemas with a TypeBox-typed `stringEnum` helper, fixing `Static<...>` inference and preventing stray `"~optional": true` keys from leaking into serialized schemas under TypeBox `1.3.27`.
+- Align `SafeMarkdown.render()` with Pi TUI `1.8.0`'s `readonly string[]` return type.
+
+### Changed
+- Bump development dependencies to `@earendil-works/pi-*@1.8.0` and `typebox@1.3.27` while keeping `peerDependencies` at `>=1.3.0 <2.0.0`.
+
 ## [0.8.0-external.2] - 2026-12-01
 
 ### Fixed
