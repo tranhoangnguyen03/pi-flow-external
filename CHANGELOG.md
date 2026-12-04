@@ -2,6 +2,20 @@
 
 All notable changes to pi-flow external are documented here.
 
+## [0.9.0-external.0] - 2026-12-04
+
+### Added
+- Read-only scrollable modal viewer for `/external runs` inspection (replacing `ctx.ui.editor`), with safe Markdown rendering and `Next page` / `Back` pagination actions.
+- Direct `/external runs <runId>` deep-link command (opens the run menu in interactive UI or prints the formatted summary headlessly).
+- Shared human-readable run formatters (`formatRunSummary`, `formatRunLaunch`, `formatRunDiagnostics`, `formatInspectView`) used by both `/external runs` and `external_runs` cards without changing the machine-readable tool contract.
+
+### Changed
+- Lead run list rows with status icons and task descriptions, humanize statuses/timestamps/NDJSON diagnostics, and place `runId` at the end for faster scanning.
+- Reorder `/external runs` menu actions to surface `Final` (when ready), `Output`, `Summary`, and workflow children (with status icons) ahead of `Launch`, `Diagnostics`, and `Refresh`, with a contextual header showing description, status, harness, timing, and output readiness.
+
+### Fixed
+- Recognize `"pi"` as a valid backend in `scripts/field-report.mjs` so named Pi harness runs are no longer flagged as missing or unknown.
+
 ## [0.8.0-external.3] - 2026-12-03
 
 ### Fixed

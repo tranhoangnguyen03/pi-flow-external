@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import { getRunRecord, inspectRun, listRunRecords, type RunInspectionView, type RunRecordListItem } from "./core/run-inspection.ts";
 import { RunRegistry, type RegisteredRunEntry, type RegisteredRunOutcome } from "./core/run-registry.ts";
 import { projectDurableAgent, projectLiveAgent, projectWorkflowRun } from "./core/run-projection.ts";
-import { formatRunRow, formatWaitTargetRow } from "./core/run-render.ts";
+import { formatInspectView, formatRunRow, formatWaitTargetRow } from "./core/run-render.ts";
 import { renderOutputText } from "./core/subagent-render.ts";
 import { SPINNER_INTERVAL_MS } from "./core/spinner.ts";
 import { EXTERNAL_RUNS_PROMPT_SNIPPET } from "./prompts.ts";
@@ -774,8 +774,10 @@ function renderSingleInspectResult(details: Record<string, unknown>, theme: Them
     ? details.text
     : items?.map((item) => typeof item.text === "string" ? item.text : "").join("");
   if (text) {
-    const preview = expanded || text.length <= PREVIEW_CHARS ? text : `${text.slice(0, PREVIEW_CHARS)}\n… ${text.length - PREVIEW_CHARS} more characters`;
-    if (view === "output" || view === "final") {
+    const formatted = formatInspectView(view, text);
+    const display = formatted.text || text;
+    const preview = expanded || display.length <= PREVIEW_CHARS ? display : `${display.slice(0, PREVIEW_CHARS)}\n… ${display.length - PREVIEW_CHARS} more characters`;
+    if (formatted.markdown) {
       container.addChild(renderOutputText(preview, 2));
     } else {
       container.addChild(new Text(preview.split("\n").map((line) => `  ${line}`).join("\n"), 0, 0));

@@ -113,6 +113,30 @@ describe("field report", () => {
       { type: "run_finished" },
     ].map((event) => JSON.stringify(event)).join("\n") + "\n");
 
+    const piDirectory = await makeRunDirectory(baseDirectory, "run_pi");
+    await writeFile(join(piDirectory, "summary.json"), JSON.stringify({
+      version: 1,
+      runId: "run_pi",
+      startedAt: "2026-08-21T00:07:00.000Z",
+      finishedAt: "2026-08-21T00:08:00.000Z",
+      eventCount: 3,
+      attemptedEventCount: 3,
+      writeErrorCount: 0,
+      summary: {
+        backend: "pi",
+        profile: "pi-fast/reviewer",
+        status: "done",
+        durationMs: 60_000,
+        backendEventCount: 1,
+        usage: { input: 25, output: 5, cacheRead: 0, cost: 0.002, costKnown: true },
+      },
+    }));
+    await writeFile(join(piDirectory, "events.ndjson"), [
+      { type: "run_started" },
+      { type: "backend_event" },
+      { type: "run_finished" },
+    ].map((event) => JSON.stringify(event)).join("\n") + "\n");
+
     const malformedDirectory = await makeRunDirectory(baseDirectory, "run_malformed");
     await writeFile(join(malformedDirectory, "summary.json"), "{}\n");
 
@@ -122,20 +146,20 @@ describe("field report", () => {
     const report = JSON.parse(output);
 
     expect(report).toMatchObject({
-      runs: 5,
-      byStatus: { done: 3, incomplete: 2 },
-      byBackend: { codex: 1, agy: 1, claude: 1, grok: 1, unknown: 1 },
+      runs: 6,
+      byStatus: { done: 4, incomplete: 2 },
+      byBackend: { codex: 1, agy: 1, claude: 1, grok: 1, pi: 1, unknown: 1 },
       averageDurationMs: 60_000,
       incompleteRecords: 3,
       runsWithNoBackendEvents: 1,
       runsWithNestedActivity: 1,
       runsWithExtendedTimeout: 1,
       usage: {
-        input: 150,
-        output: 30,
+        input: 175,
+        output: 35,
         cacheRead: 15,
-        cost: 0.015,
-        reportedCost: 0.015,
+        cost: 0.017,
+        reportedCost: 0.017,
         estimatedCost: 0,
         unknownCostRuns: 3,
       },
