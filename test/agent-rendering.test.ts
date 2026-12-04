@@ -294,6 +294,64 @@ describe("delegation transparency rendering", () => {
     expect(receiptText).toContain("2 more");
     expect(receiptText).toContain("/external runs");
   });
+
+  it("formats external_runs inspect views cleanly for humans instead of minified JSON blobs", () => {
+    const tool = captureTools().find((candidate) => (candidate as RenderableTool & { name?: string }).name === "external_runs")!;
+    const theme = makeMockTheme() as never;
+
+    const summaryCard = tool.renderResult?.(
+      {
+        content: [{ type: "text", text: "" }],
+        details: {
+          runId: "run_1",
+          view: "summary",
+          text: JSON.stringify({ runId: "run_1", task: { description: "Check auth", harness: "claude" }, state: { status: "done" }, timing: { elapsedMs: 12_000 }, output: { available: true, finalAvailable: true } }),
+        },
+      },
+      { expanded: false, isPartial: false },
+      theme,
+      { cwd },
+    );
+    const summaryText = renderToText(summaryCard!);
+    expect(summaryText).toContain("Status: ✓ done");
+    expect(summaryText).toContain("Task: Check auth");
+    expect(summaryText).not.toContain('{"runId"');
+
+    const diagCard = tool.renderResult?.(
+      {
+        content: [{ type: "text", text: "" }],
+        details: {
+          runId: "run_1",
+          view: "diagnostics",
+          items: [{ text: JSON.stringify({ timestamp: "2026-08-21T14:09:15.000Z", type: "run_started", data: { backend: "claude" } }) }],
+        },
+      },
+      { expanded: false, isPartial: false },
+      theme,
+      { cwd },
+    );
+    const diagText = renderToText(diagCard!);
+    expect(diagText).toContain("[14:09:15] run_started");
+    expect(diagText).not.toContain('"timestamp"');
+
+    const wfFinalCard = tool.renderResult?.(
+      {
+        content: [{ type: "text", text: "" }],
+        details: {
+          runId: "wf_1",
+          view: "final",
+          finalAvailable: true,
+          text: JSON.stringify({ runId: "wf_1", result: { verdict: "pass" }, finalAvailable: true }),
+        },
+      },
+      { expanded: false, isPartial: false },
+      theme,
+      { cwd },
+    );
+    const wfFinalText = renderToText(wfFinalCard!);
+    expect(wfFinalText).toContain('"verdict": "pass"');
+    expect(wfFinalText).not.toContain('{"runId":"wf_1"');
+  });
 });
 
 describe("on-demand delegation role help", () => {

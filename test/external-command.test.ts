@@ -664,7 +664,7 @@ describe("/external command", () => {
     }
   });
 
-  it("prefixes the run-detail summary editor with a human-readable timing/output-availability header above the raw JSON", async () => {
+  it("displays run summary in a read-only viewer with human-formatted sections and puts Final/Output first", async () => {
     const root = mkdtempSync(join(tmpdir(), "pi-flow-command-summary-"));
     try {
       await withAgentDir(root, async () => {
@@ -672,13 +672,14 @@ describe("/external command", () => {
         const pi = { exec: vi.fn(), registerCommand: (_name: string, options: typeof command) => { command = options; } };
         const summaryJson = JSON.stringify({
           runId: "run_1",
+          task: { description: "Audit repo", harness: "claude" },
           state: { status: "done" },
           timing: { queueDelayMs: 500, elapsedMs: 42_300 },
           output: { available: true, finalAvailable: true },
         });
         const externalRuns = {
           execute: vi.fn(async (_id: string, params: any) => {
-            if (params.action === "list") return listResult({ workflows: [], runs: [{ runId: "run_1", status: "done" }] });
+            if (params.action === "list") return listResult({ workflows: [], runs: [{ runId: "run_1", description: "Audit repo", harness: "claude", status: "done", output: { available: true, finalAvailable: true } }] });
             return pageResult(summaryJson);
           }),
         };
@@ -687,6 +688,9 @@ describe("/external command", () => {
         const editor = vi.fn(async (_title: string, _content: string) => "");
         let rootCalls = 0;
         let runDetailCalls = 0;
+        let summarySheet = "";
+        let runMenuTitle = "";
+        let runMenuChoices: string[] = [];
         const ctx = {
           cwd: root,
           isProjectTrusted: () => false,
@@ -695,20 +699,34 @@ describe("/external command", () => {
             notify: vi.fn(),
             editor,
             select: vi.fn(async (title: string, choices: string[]) => {
-              if (title === "External runs") return rootCalls++ === 0 ? choices.find((choice) => choice.startsWith("Run run_1")) : "Back";
-              if (title === "Run run_1") return runDetailCalls++ === 0 ? "Summary" : "Back";
+              if (title === "External runs") return rootCalls++ === 0 ? choices.find((choice) => choice.includes("run_1")) : "Back";
+              if (title.startsWith("Run · Audit repo\n")) {
+                runMenuTitle = title;
+                runMenuChoices = choices;
+                return runDetailCalls++ === 0 ? "Summary" : "Back";
+              }
+              if (title.startsWith("Summary · run_1\n\n")) {
+                summarySheet = title;
+                return "Back";
+              }
               return "Back";
             }),
           },
         };
         await command?.handler("runs", ctx as never);
         expect(runDetailCalls).toBeGreaterThanOrEqual(2);
-        expect(editor).toHaveBeenCalledWith("summary run_1", expect.stringContaining("status: done"));
-        const [, content] = editor.mock.calls[0]!;
-        expect(content).toContain("queue delay 500ms");
-        expect(content).toContain("elapsed 42s");
-        expect(content).toContain("final answer available");
-        expect(JSON.parse(content.slice(content.indexOf("\n\n") + 2))).toEqual(JSON.parse(summaryJson));
+        expect(editor).not.toHaveBeenCalled();
+        expect(runMenuTitle).toContain("✓ done");
+        expect(runMenuTitle).toContain("elapsed 42s");
+        expect(runMenuTitle).toContain("final ready");
+        expect(runMenuChoices.slice(0, 3)).toEqual(["Final", "Output", "Summary"]);
+        expect(summarySheet).toContain("Status: ✓ done");
+        expect(summarySheet).toContain("Task: Audit repo");
+        expect(summarySheet).toContain("Harness: claude");
+        expect(summarySheet).toContain("queue delay 500ms");
+        expect(summarySheet).toContain("elapsed 42s");
+        expect(summarySheet).toContain("final answer available");
+        expect(summarySheet).not.toContain('"queueDelayMs"');
       });
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -757,7 +775,7 @@ describe("/external command", () => {
         await command?.handler("runs", ctx as never);
         expect(ctx.ui.notify).toHaveBeenCalledWith(expect.stringContaining("Could not inspect run_gone"), "warning");
         // run_1 was reached after the failure, and its summary was re-read from page 1 after the stale cursor.
-        expect(ctx.ui.select).toHaveBeenCalledWith("Run run_1", expect.any(Array));
+        expect(ctx.ui.select).toHaveBeenCalledWith(expect.stringContaining("Run · run_1"), expect.any(Array));
         expect(externalRuns.execute.mock.calls.filter(([, params]) => params.runId === "run_1" && !params.cursor)).toHaveLength(2);
       });
     } finally {
@@ -765,7 +783,7 @@ describe("/external command", () => {
     }
   });
 
-  it("routes Final and recovers stale Launch pages without leaving run navigation", async () => {
+  it("routes Final and recovers stale Launch pages in the read-only viewer without leaving run navigation", async () => {
     const root = mkdtempSync(join(tmpdir(), "pi-flow-command-final-"));
     try {
       await withAgentDir(root, async () => {
@@ -780,7 +798,7 @@ describe("/external command", () => {
               return pageResult("launch snapshot", { nextCursor: "old-page" });
             }
             if (params.action === "inspect" && params.view === "final") return pageResult("canonical final answer", { finalAvailable: true });
-            return pageResult(JSON.stringify({ runId: "run_1", state: { status: "done" } }));
+            return pageResult(JSON.stringify({ runId: "run_1", state: { status: "done" }, output: { available: true, finalAvailable: true } }));
           }),
         };
         registerExternalCommand(pi as never, commandOptions({ settings: settingsV4(root), externalRuns: externalRuns as never }));
@@ -788,6 +806,8 @@ describe("/external command", () => {
         const editor = vi.fn(async (_title: string, _content: string) => "");
         let rootCalls = 0;
         let runDetailCalls = 0;
+        let launchViews = 0;
+        let finalView = "";
         const ctx = {
           cwd: root,
           isProjectTrusted: () => false,
@@ -796,21 +816,28 @@ describe("/external command", () => {
             notify: vi.fn(),
             editor,
             select: vi.fn(async (title: string, choices: string[]) => {
-              if (title === "External runs") return rootCalls++ === 0 ? choices.find((choice) => choice.startsWith("Run run_1")) : "Back";
-              if (title === "Run run_1") {
-                expect(choices).toContain("Final");
+              if (title === "External runs") return rootCalls++ === 0 ? choices.find((choice) => choice.includes("run_1")) : "Back";
+              if (title.startsWith("Run · run_1\n")) {
+                expect(choices[0]).toBe("Final");
                 return ["Launch", "Refresh", "Final", "Back"][runDetailCalls++];
               }
-              if (title === "launch run_1") return editor.mock.calls.filter(([title]) => title === "launch run_1").length === 1 ? "Next page" : "Back";
-              if (title === "final run_1") return "Back";
+              if (title.startsWith("Launch · run_1 (page 1)\n\n")) {
+                launchViews++;
+                return launchViews === 1 ? "Next page" : "Back";
+              }
+              if (title.startsWith("Final · run_1\n\n")) {
+                finalView = title;
+                return "Back";
+              }
               return "Back";
             }),
           },
         };
         await command?.handler("runs", ctx as never);
         expect(externalRuns.execute).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ action: "inspect", runId: "run_1", view: "final" }), undefined, undefined, ctx);
-        expect(editor).toHaveBeenCalledWith("final run_1", "canonical final answer");
-        expect(editor.mock.calls.filter(([title]) => title === "launch run_1")).toHaveLength(2);
+        expect(editor).not.toHaveBeenCalled();
+        expect(finalView).toContain("canonical final answer");
+        expect(launchViews).toBe(2);
         expect(ctx.ui.notify).toHaveBeenCalledWith(expect.stringContaining("Reopening"), "info");
       });
     } finally {
@@ -818,7 +845,7 @@ describe("/external command", () => {
     }
   });
 
-  it("shows an informative notice (never a blank/raw editor) when Final is unavailable for a real agent or workflow run, while a legitimate null workflow result still opens as available", async () => {
+  it("hides Final when unavailable, formats null workflow results cleanly, shows workflow child statuses, and supports /external runs <runId> deep-links", async () => {
     const runsDirectory = mkdtempSync(join(tmpdir(), "pi-flow-command-final-real-"));
     try {
       let command: { handler: (args: string, ctx: unknown) => Promise<void> } | undefined;
@@ -848,49 +875,74 @@ describe("/external command", () => {
       const workflowDir = getSessionWorkflowDir(ctx)!;
       const failedWorkflowIdentity = createWorkflowRunIdentity("failed workflow script", null);
       const failedWorkflowJournal = await createWorkflowJournalWriter({ dir: workflowDir, identity: failedWorkflowIdentity, name: "failed-workflow", source: "inline", project: "/project" });
+      await failedWorkflowJournal.appendAgentResult({
+        index: 1,
+        fingerprint: "f1",
+        result: undefined,
+        label: "check auth",
+        subagentType: "claude/reviewer",
+        prompt: "check auth",
+        cached: false,
+        failed: true,
+        runId: failedAgent.runId,
+      });
       await failedWorkflowJournal.fail("boom", "failed");
 
       const nullWorkflowIdentity = createWorkflowRunIdentity("null workflow script", null);
       const nullWorkflowJournal = await createWorkflowJournalWriter({ dir: workflowDir, identity: nullWorkflowIdentity, name: "null-workflow", source: "inline", project: "/project" });
       await nullWorkflowJournal.complete(null);
 
-      async function selectFinalFor(runId: string) {
-        let rootChosen = false;
+      async function inspectDirect(runId: string, pick?: string) {
         let detailCalls = 0;
+        let capturedChoices: string[] = [];
+        let capturedSheet = "";
         (ctx.ui.select as ReturnType<typeof vi.fn>).mockReset();
         (ctx.ui.select as ReturnType<typeof vi.fn>).mockImplementation(async (title: string, choices: string[]) => {
-          if (title === "External runs") {
-            if (rootChosen) return "Back";
-            rootChosen = true;
-            return choices.find((choice) => choice.includes(runId)) ?? "Back";
-          }
-          if (title === `Run ${runId}`) {
+          if (title.includes(runId) && !title.startsWith("Final · ")) {
             detailCalls++;
-            if (detailCalls === 1) {
-              expect(choices).toContain("Final");
-              return "Final";
-            }
+            capturedChoices = choices;
+            return detailCalls === 1 && pick ? pick : "Back";
+          }
+          if (title.startsWith(`Final · ${runId}\n\n`)) {
+            capturedSheet = title;
             return "Back";
           }
           return "Back";
         });
         (ctx.ui.notify as ReturnType<typeof vi.fn>).mockClear();
         (ctx.ui.editor as ReturnType<typeof vi.fn>).mockClear();
-        await command?.handler("runs", ctx as never);
+        await command?.handler(`runs ${runId}`, ctx as never);
+        return { choices: capturedChoices, sheet: capturedSheet };
       }
 
-      await selectFinalFor(failedAgent.runId);
-      expect(ctx.ui.notify).toHaveBeenCalledWith(expect.stringMatching(/no verified final answer.*available/i), "info");
+      // Direct deep-link opens the run without listing first, and hides Final when unavailable.
+      const failedAgentMenu = await inspectDirect(failedAgent.runId);
+      expect(failedAgentMenu.choices).not.toContain("Final");
+      expect(failedAgentMenu.choices[0]).toBe("Output");
       expect(ctx.ui.editor).not.toHaveBeenCalled();
 
-      await selectFinalFor(failedWorkflowIdentity.runId);
-      expect(ctx.ui.notify).toHaveBeenCalledWith(expect.stringMatching(/no verified final answer.*available/i), "info");
+      // Failed workflow hides Final and displays its child's status icon and status.
+      const failedWorkflowMenu = await inspectDirect(failedWorkflowIdentity.runId);
+      expect(failedWorkflowMenu.choices).not.toContain("Final");
+      expect(failedWorkflowMenu.choices.some((choice) => choice.includes("✗ Child: check auth · error"))).toBe(true);
       expect(ctx.ui.editor).not.toHaveBeenCalled();
 
-      await selectFinalFor(nullWorkflowIdentity.runId);
-      expect(ctx.ui.notify).not.toHaveBeenCalled();
-      expect(ctx.ui.editor).toHaveBeenCalledWith(`final ${nullWorkflowIdentity.runId}`, expect.stringContaining('"result":null'));
-      expect(ctx.ui.editor).toHaveBeenCalledWith(`final ${nullWorkflowIdentity.runId}`, expect.stringContaining('"finalAvailable":true'));
+      // Legitimate null workflow result exposes Final first and formats it as pretty JSON in the read-only viewer.
+      const nullWorkflowMenu = await inspectDirect(nullWorkflowIdentity.runId, "Final");
+      expect(nullWorkflowMenu.choices[0]).toBe("Final");
+      expect(nullWorkflowMenu.sheet).toContain('"result": null');
+      expect(nullWorkflowMenu.sheet).toContain('"finalAvailable": true');
+      expect(ctx.ui.editor).not.toHaveBeenCalled();
+
+      // Headless /external runs <runId> prints the formatted summary without UI.
+      const headlessNotices: string[] = [];
+      await command?.handler(`runs ${nullWorkflowIdentity.runId}`, {
+        ...ctx,
+        hasUI: false,
+        ui: { notify: (msg: string) => headlessNotices.push(msg) },
+      } as never);
+      expect(headlessNotices[0]).toContain("Status: ✓ done");
+      expect(headlessNotices[0]).toContain("final answer available");
     } finally {
       rmSync(runsDirectory, { recursive: true, force: true });
     }

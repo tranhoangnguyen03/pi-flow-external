@@ -1,4 +1,5 @@
 import { openConfigHub } from './config-hub.ts';
+import { showReadOnlyText, withReadOnlyModal } from './config-modal.ts';
 import { EXTERNAL_MODE_ENTRY, externalModeLabel, getExternalMode, nextExternalMode, updateExternalModeStatus } from './external-mode.ts';
 import type { ExternalMode } from './external-mode.ts';
 import { planV5Upgrade, applyV5Upgrade } from './config-v5-upgrade.ts';
@@ -53,7 +54,7 @@ import { EXTERNAL_HARNESSES as EXTERNAL_HARNESSES_LIST, isRetiredHarness } from 
 import type { SubagentProfile } from "./types.ts";
 import { pruneRunRecords, runRecordsDirectory } from "./core/retention.ts";
 import { createExternalRunsTool, type ExternalRunsParams } from "./external-runs.ts";
-import { formatDurationMs, formatRunRow } from "./core/run-render.ts";
+import { formatChildChoice, formatInspectView, formatRunMenuTitle, formatRunRow, formatRunSummary } from "./core/run-render.ts";
 import { listSavedWorkflows } from "./workflow/registry.ts";
 import { diagnoseCli, usageLimitHistory } from "./doctor.ts";
 
@@ -87,7 +88,7 @@ const COMMANDS = [
   { value: "config role delete", description: "Delete a custom role after an impact preview" },
   { value: "config role assist", description: "Assisted role-authoring interview" },
   { value: "workflows", description: "List saved workflows" },
-  { value: "runs", description: "Browse session runs and their complete paged output" },
+  { value: "runs", description: "Browse session runs (or /external runs <runId>) and their complete paged output" },
   { value: "runs summary", description: "Summarize durable receipts" },
   { value: "runs --prune", description: "Prune eligible completed receipts" },
   { value: "help", description: "Show this reference" },
@@ -997,6 +998,8 @@ async function readSummary(options: ExternalCommandOptions, runId: string, ctx: 
 
 async function showPages(options: ExternalCommandOptions, runId: string, view: "output" | "diagnostics" | "final" | "launch", ctx: ExtensionCommandContext): Promise<void> {
   let cursor: string | undefined;
+  let pageNumber = 1;
+  const viewLabel = `${view[0]!.toUpperCase()}${view.slice(1)}`;
   do {
     let data: JsonObject;
     try {
@@ -1005,6 +1008,7 @@ async function showPages(options: ExternalCommandOptions, runId: string, view: "
       if (!cursor || !isStale(error)) throw error;
       ctx.ui.notify("Run changed while reading. Reopening the latest snapshot from page 1.", "info");
       cursor = undefined;
+      pageNumber = 1;
       data = await runAction(options, { action: "inspect", runId, view }, ctx);
     }
     // The tool's `final` projection is deliberately a clean, narration-free
@@ -1012,37 +1016,26 @@ async function showPages(options: ExternalCommandOptions, runId: string, view: "
     // finalAvailable:false (true for both an agent run and a workflow — see
     // src/external-runs.ts), not a synthesized sentence in the page text.
     // Turning that into a human-readable notice belongs here, at the UI
-    // boundary, for both run kinds alike — otherwise this would open an
-    // editor with nothing informative in it.
+    // boundary, for both run kinds alike.
     if (view === "final" && data.finalAvailable !== true) {
       ctx.ui.notify(`No verified final answer is available yet for ${runId}.`, "info");
       return;
     }
     const page = object(data.page);
-    const text = typeof page.text === "string" ? page.text : "";
-    await ctx.ui.editor(`${view} ${runId}`, text || `No ${view} is available for ${runId}.`);
+    const rawText = typeof page.text === "string" ? page.text : "";
+    const formatted = rawText ? formatInspectView(view, rawText) : { text: "", markdown: false };
     const next = typeof page.nextCursor === "string" ? page.nextCursor : undefined;
-    if (!next || await ctx.ui.select(`${view} ${runId}`, ["Next page", "Back"]) !== "Next page") return;
+    const title = `${viewLabel} · ${runId}${pageNumber > 1 || next ? ` (page ${pageNumber})` : ""}`;
+    const action = await showReadOnlyText(
+      ctx,
+      title,
+      formatted.text || `No ${view} is available for ${runId}.`,
+      { actions: next ? ["Next page", "Back"] : undefined, markdown: formatted.markdown },
+    );
+    if (!next || action !== "Next page") return;
     cursor = next;
+    pageNumber++;
   } while (cursor);
-}
-
-/** One-line, human-readable timing/output-availability header shown above the raw summary JSON, so a user does not need to interpret raw timestamps to tell whether a verified final answer exists yet. */
-function formatSummaryHeader(summary: JsonObject): string {
-  const state = object(summary.state);
-  const status = String(state.status ?? summary.status ?? "unknown");
-  const timing = object(summary.timing ?? state.timing);
-  const output = object(summary.output);
-  const finalAvailable = output.finalAvailable === true || summary.finalAvailable === true;
-  const outputAvailable = output.available === true || summary.outputAvailable === true;
-  const parts = [
-    `status: ${status}`,
-    typeof timing.queueDelayMs === "number" ? `queue delay ${formatDurationMs(timing.queueDelayMs)}` : undefined,
-    typeof timing.elapsedMs === "number" ? `elapsed ${formatDurationMs(timing.elapsedMs)}` : undefined,
-    typeof timing.activityAgeMs === "number" ? `last activity ${formatDurationMs(timing.activityAgeMs)} ago` : undefined,
-    finalAvailable ? "final answer available" : outputAvailable ? "output available (no verified final answer yet)" : "no output yet",
-  ].filter((part): part is string => Boolean(part));
-  return parts.join(" · ");
 }
 
 async function navigateRun(options: ExternalCommandOptions, runId: string, ctx: ExtensionCommandContext): Promise<void> {
@@ -1057,13 +1050,26 @@ async function navigateRun(options: ExternalCommandOptions, runId: string, ctx: 
   const observedAt = new Date().toISOString();
   const children = Array.isArray(summary.children) ? summary.children.map(object).filter((child) => typeof child.runId === "string") : [];
   const state = object(summary.state);
-  const childChoices = children.map((child) => `Child ${String(child.runId)}${child.label ? ` · ${String(child.label)}` : ""}`);
-  const actions = ["Refresh", "Launch", "Summary", "Output", "Final", "Diagnostics", ...childChoices, ...(state.status === "running" || state.status === "queued" ? ["Cancel run"] : []), "Back"];
+  const output = object(summary.output);
+  const finalAvailable = output.finalAvailable === true || summary.finalAvailable === true;
+  const childChoices = children.map((child) => formatChildChoice(child));
+  const actions = [
+    ...(finalAvailable ? ["Final"] : []),
+    "Output",
+    "Summary",
+    ...childChoices,
+    "Launch",
+    "Diagnostics",
+    "Refresh",
+    ...(state.status === "running" || state.status === "queued" ? ["Cancel run"] : []),
+    "Back",
+  ];
+  const title = formatRunMenuTitle(runId, summary);
   while (true) {
-    const choice = await ctx.ui.select(`Run ${runId}`, actions);
+    const choice = await ctx.ui.select(title, actions);
     if (!choice || choice === "Back") return;
     if (choice === "Refresh") return navigateRun(options, runId, ctx);
-    if (choice === "Summary") await ctx.ui.editor(`summary ${runId}`, `Snapshot ${observedAt} · Refresh for current state\n${formatSummaryHeader(summary)}\n\n${JSON.stringify(summary, null, 2)}`);
+    if (choice === "Summary") await showReadOnlyText(ctx, `Summary · ${runId}`, formatRunSummary(summary, observedAt));
     else if (choice === "Launch" || choice === "Output" || choice === "Final" || choice === "Diagnostics") {
       try {
         await showPages(options, runId, choice.toLowerCase() as "output" | "final" | "diagnostics" | "launch", ctx);
@@ -1203,7 +1209,7 @@ export function registerExternalCommand(pi: ExtensionAPI, options: ExternalComma
         ctx.ui.notify(saved.length ? saved.map((workflow) => `${workflow.name}: ${workflow.description}`).join("\n") : "No saved workflows.", "info");
       } else if (action === "runs" && ctx.hasUI) {
         try {
-          await navigateRuns(options, ctx);
+          await withReadOnlyModal(ctx, (modalCtx) => navigateRuns(options, modalCtx));
         } catch (error) {
           ctx.ui.notify(`Could not inspect external runs: ${error instanceof Error ? error.message : String(error)}`, "error");
         }
@@ -1214,6 +1220,22 @@ export function registerExternalCommand(pi: ExtensionAPI, options: ExternalComma
           pruneLine = `\nPruned: ${pruned.length} record(s) · kept: ${kept} completed`;
         }
         ctx.ui.notify(`${await runsText(pi)}${pruneLine}`, "info");
+      } else if (tokens[0]?.toLowerCase() === "runs" && tokens.length === 2) {
+        const runId = tokens[1]!;
+        try {
+          if (ctx.hasUI) {
+            await withReadOnlyModal(ctx, (modalCtx) => navigateRun(options, runId, modalCtx));
+          } else {
+            const summary = await readSummary(options, runId, ctx);
+            ctx.ui.notify(formatRunSummary(summary), "info");
+          }
+        } catch (error) {
+          if (error instanceof RunsActionError) {
+            ctx.ui.notify(`Could not inspect ${runId}: ${error.message}`, "warning");
+          } else {
+            ctx.ui.notify(`Could not inspect external runs: ${error instanceof Error ? error.message : String(error)}`, "error");
+          }
+        }
       } else if (action === "help") {
         ctx.ui.notify(helpText(), "info");
       } else {

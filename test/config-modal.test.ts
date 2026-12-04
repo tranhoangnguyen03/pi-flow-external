@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { ConfigModal, withConfigModal } from '../src/config-modal.ts';
+import { ConfigModal, showReadOnlyText, withConfigModal, withReadOnlyModal } from '../src/config-modal.ts';
 import { visibleWidth } from '@earendil-works/pi-tui';
 
 const theme={fg:(_name:string,s:string)=>s};
@@ -37,4 +37,20 @@ it('uses one overlay for the full interaction and never uses a custom terminal c
  expect(config.overlay).toBe(true);component.render(40);component.handleInput('\r');await flow;
  expect(completed).toBeTypeOf('function');
  const custom=vi.fn();const select=vi.fn(async()=>undefined);await withConfigModal({mode:'rpc',ui:{custom,select}} as never,async(c)=>{await c.ui.select('Menu',['Close']);});expect(custom).not.toHaveBeenCalled();expect(select).toHaveBeenCalledOnce();
+});
+it('shows read-only paged text through the modal viewer without invoking a writable editor',async()=>{
+ const {tui}=fixture(14);let component:any;
+ const editor=vi.fn();
+ const ctx={mode:'tui',ui:{custom:async(factory:any)=>new Promise<void>(resolve=>{component=factory(tui,theme,{matches:()=>false},resolve);}),editor,notify:vi.fn()}};
+ const flow=withReadOnlyModal(ctx as never,async modalCtx=>{
+  const picked=await showReadOnlyText(modalCtx,'Final · run_1','Answer line',{actions:['Next page','Back'],markdown:true});
+  expect(picked).toBe('Next page');
+ });
+ const rendered=component.render(60).join('\n');
+ expect(rendered).toContain('Final · run_1');
+ expect(rendered).toContain('Answer line');
+ expect(rendered).not.toContain('Enter Save');
+ component.handleInput('\r');
+ await flow;
+ expect(editor).not.toHaveBeenCalled();
 });
