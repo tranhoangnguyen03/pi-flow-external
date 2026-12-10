@@ -227,6 +227,9 @@ function cliExcludedLaunchers(argv: readonly string[]): Set<string> {
 // or removed) or the command line excludes it. setActiveTools ignores a tool
 // that is not registered or not allowed.
 export function restoreRenamedLaunchers(pi: ExtensionAPI, ctx: ExtensionContext, argv: readonly string[] = process.argv): void {
+  if (typeof ctx.sessionManager?.getBranch !== "function" || typeof ctx.sessionManager?.buildSessionProjection !== "function") {
+    return;
+  }
   const declared = new Set(
     (getCurrentSystemMessage(ctx.sessionManager.buildSessionProjection().messages)?.toolsAdded ?? []).map((tool) => tool.name),
   );

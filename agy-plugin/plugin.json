@@ -1,0 +1,6 @@
+{
+  "name": "agy-external-flow",
+  "description": "Delegate from Antigravity to Claude Code, Codex CLI, Antigravity, and registered in-process Pi models — with enforced permissions, parallel JS workflows, and run inspection.",
+  "homepage": "https://github.com/tranhoangnguyen03/pi-flow-external#readme",
+  "repository": "https://github.com/tranhoangnguyen03/pi-flow-external.git"
+}

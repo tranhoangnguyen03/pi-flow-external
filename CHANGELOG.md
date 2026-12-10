@@ -2,6 +2,16 @@
 
 All notable changes to pi-flow external are documented here.
 
+## [0.10.0-external.0] - 2026-12-10
+
+### Added
+- Headless MCP host adapter (`src/mcp/host.ts`), zero-dependency stdio JSON-RPC 2.0 MCP server (`src/mcp/server.ts`, `bin/agy-external-flow-mcp.ts`), and repo-checkout Antigravity plugin bundle (`agy-plugin/`) exposing `external_delegate`, `external_workflow`, `external_runs`, and `external_help` for CLI harnesses (`claude`, `codex`, `agy`) and registered in-process `pi-*` harnesses against the shared `~/.pi/agent` configuration directory.
+- Recursive delegation guard (`EXTERNAL_FLOW_CHILD=1`) stamped on spawned CLI children in `src/core/cli-process.ts` so nested Antigravity children cannot recursively fan out through the MCP plugin.
+- `drainChildTrees()` in `src/core/process-tree.ts` so orderly host shutdown escalates pending `SIGKILL` timers before process exit.
+
+### Changed
+- `captureParentContext()` and `restoreRenamedLaunchers()` gracefully handle headless session managers without Pi conversation branches (`context: recent | full` returns `context_invalid`).
+
 ## [0.9.0-external.0] - 2026-12-04
 
 ### Added

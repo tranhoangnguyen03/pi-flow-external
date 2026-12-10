@@ -30,6 +30,9 @@ export interface CliProcessResult {
   stdout?: string;
 }
 
+/** Env var set on spawned CLI children so external MCP hosts can block recursive delegation. */
+export const EXTERNAL_FLOW_CHILD_ENV = "EXTERNAL_FLOW_CHILD";
+
 /**
  * The one spawn loop for every CLI backend: detached process group, abort
  * kills the whole tree, a single stdout line (or raw document) over
@@ -40,9 +43,13 @@ export async function runCliProcess(options: CliProcessOptions): Promise<CliProc
   const { label, signal } = options;
   const cap = options.maxStdoutChars ?? MAX_STDOUT_LINE_CHARS;
   if (signal?.aborted) throw new Error("Subagent aborted before prompt start");
+  const childEnv: NodeJS.ProcessEnv = {
+    ...(options.env ?? process.env),
+    [EXTERNAL_FLOW_CHILD_ENV]: "1",
+  };
   const proc = spawn(options.command, options.args, {
     cwd: options.cwd,
-    env: options.env ?? process.env,
+    env: childEnv,
     stdio: ["pipe", "pipe", "pipe"],
     detached: process.platform !== "win32",
   });

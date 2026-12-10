@@ -6,7 +6,7 @@ Delegate tasks from [Pi](https://github.com/earendil-works/pi) to **Claude Code*
 pi install npm:@tranhoangnguyen0310/pi-flow-external
 ```
 
-[Pi Package Catalog](https://pi.dev/packages/@tranhoangnguyen0310/pi-flow-external) · [npm](https://www.npmjs.com/package/@tranhoangnguyen0310/pi-flow-external) · [Documentation](https://github.com/tranhoangnguyen03/pi-flow-external/blob/main/docs/README.md) · [Changelog](https://github.com/tranhoangnguyen03/pi-flow-external/blob/main/CHANGELOG.md)
+[Pi Package Catalog](https://pi.dev/packages/@tranhoangnguyen0310/pi-flow-external) · [npm](https://www.npmjs.com/package/@tranhoangnguyen0310/pi-flow-external) · [Documentation](https://github.com/tranhoangnguyen03/pi-flow-external/blob/main/docs/README.md) · [Antigravity Plugin](https://github.com/tranhoangnguyen03/pi-flow-external/blob/main/agy-plugin/README.md) · [Changelog](https://github.com/tranhoangnguyen03/pi-flow-external/blob/main/CHANGELOG.md)
 
 ---
 

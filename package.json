@@ -1,6 +1,6 @@
 {
   "name": "@tranhoangnguyen0310/pi-flow-external",
-  "version": "0.9.0-external.0",
+  "version": "0.10.0-external.0",
   "description": "Delegate from Pi to Claude Code, Codex CLI, Antigravity, and custom in-process Pi models — with enforced permissions, parallel JS workflows, live progress cards, and background runs.",
   "type": "module",
   "main": "./index.ts",

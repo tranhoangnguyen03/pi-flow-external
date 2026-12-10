@@ -11,5 +11,5 @@
     "skipLibCheck": true,
     "rootDir": "."
   },
-  "include": ["index.ts", "src/**/*.ts", "test/**/*.ts"]
+  "include": ["index.ts", "bin/**/*.ts", "agy-plugin/**/*.ts", "src/**/*.ts", "test/**/*.ts"]
 }
