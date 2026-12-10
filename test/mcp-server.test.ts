@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { chmodSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -9,7 +9,9 @@ import { EXTERNAL_FLOW_CHILD_ENV } from "../src/core/cli-process.ts";
 
 interface JsonRpcResponse {
   jsonrpc: "2.0";
-  id: number | string | null;
+  id?: number | string | null;
+  method?: string;
+  params?: Record<string, unknown>;
   result?: Record<string, unknown>;
   error?: { code: number; message: string };
 }
@@ -390,6 +392,95 @@ describe("agy-external-flow MCP adapter", () => {
       rpc.output.write = origWrite;
     } finally {
       releaseShutdown();
+      await rpc.server.close();
+    }
+  });
+
+  it("emits initialize instructions, MCP-tailored help with missing-model diagnostics, progress notifications, and workflow child summaries", async () => {
+    const agentDir = makeTempDir("mcp-agent-");
+    const cwd = makeTempDir("mcp-cwd-");
+    const binDir = makeTempDir("mcp-bin-");
+
+    // Register a pi-* harness with a model pin not present in the registry.
+    mkdirSync(join(agentDir, "pi-flow-external"), { recursive: true });
+    writeFileSync(
+      join(agentDir, "pi-flow-external", "settings.json"),
+      JSON.stringify({
+        version: 5,
+        defaultHarness: "agy",
+        defaultPermission: "danger",
+        harnesses: {
+          "pi-missing": {
+            model: "missing-provider/no-such-model",
+            preset: "minimal",
+          },
+        },
+      }),
+      "utf8",
+    );
+
+    const fakeAgy = join(binDir, "agy");
+    writeFileSync(
+      fakeAgy,
+      [
+        "#!/usr/bin/env node",
+        'console.log(JSON.stringify({ event: "result", result: { status: "success", response: "OK_FROM_AGY" } }));',
+      ].join("\n"),
+      "utf8",
+    );
+    chmodSync(fakeAgy, 0o755);
+    process.env.PATH = `${binDir}${delimiter}${savedPath ?? ""}`;
+
+    const host = await createMcpHost({ agentDir, cwd, childProcess: false });
+    const rpc = createJsonRpcHarness(host);
+    try {
+      const init = await rpc.request(1, "initialize", {
+        protocolVersion: "2025-06-18",
+        capabilities: {},
+        clientInfo: { name: "test-client", version: "1.0.0" },
+      });
+      expect(init.error).toBeUndefined();
+      const instructions = init.result?.instructions;
+      expect(typeof instructions).toBe("string");
+      expect(instructions).toContain("external_workflow");
+      expect(instructions).toContain("schema");
+      expect(instructions).toContain("auto-wake");
+
+      const capsRes = await host.callTool("external_help", { topic: "capabilities" });
+      expect(capsRes.isError).toBe(false);
+      expect(capsRes.content[0].text).toContain("In MCP mode");
+      expect(capsRes.content[0].text).not.toContain("/external doctor");
+      expect(capsRes.content[0].text).toContain('Pinned model "missing-provider/no-such-model" was not found in the model registry.');
+
+      const wfHelpRes = await host.callTool("external_help", { topic: "workflow" });
+      expect(wfHelpRes.isError).toBe(false);
+      expect(wfHelpRes.content[0].text).toContain("In MCP mode, background runs do not auto-wake");
+      expect(wfHelpRes.content[0].text).toContain("additionalProperties: false");
+
+      const wfCall = await rpc.request(2, "tools/call", {
+        name: "external_workflow",
+        arguments: {
+          script: [
+            'export const meta = { apiVersion: 1, name: "progress_demo", description: "Progress smoke", phases: [{ title: "Run", detail: "Run one agy worker." }] };',
+            'phase("Run");',
+            'const out = await agent("Reply OK", { description: "Agy check", role: "explorer", harness: "agy", permission: "danger" });',
+            "return { out };",
+          ].join("\n"),
+        },
+        _meta: { progressToken: "tok-wf-1" },
+      });
+      expect(wfCall.error).toBeUndefined();
+      const callResult = wfCall.result as { content?: Array<{ text: string }>; isError?: boolean };
+      expect(callResult.isError).toBe(false);
+      const text = callResult.content?.[0]?.text ?? "";
+      expect(text).toContain("Children:");
+      expect(text).toMatch(/- \[Run\] ✓ agy\/explorer "Agy check" \(danger, .*run_/);
+
+      const progressNotes = rpc.received.filter((m) => m.method === "notifications/progress");
+      expect(progressNotes.length).toBeGreaterThan(0);
+      expect(progressNotes.every((m) => m.params?.progressToken === "tok-wf-1")).toBe(true);
+      expect(progressNotes.some((m) => String(m.params?.message ?? "").includes("Phase 1/1: Run"))).toBe(true);
+    } finally {
       await rpc.server.close();
     }
   });

@@ -6,6 +6,9 @@ All notable changes to pi-flow external are documented here.
 
 ### Added
 - Headless MCP host adapter (`src/mcp/host.ts`), zero-dependency stdio JSON-RPC 2.0 MCP server (`src/mcp/server.ts`, `bin/agy-external-flow-mcp.ts`), and repo-checkout Antigravity plugin bundle (`agy-plugin/`) exposing `external_delegate`, `external_workflow`, `external_runs`, and `external_help` for CLI harnesses (`claude`, `codex`, `agy`) and registered in-process `pi-*` harnesses against the shared `~/.pi/agent` configuration directory.
+- MCP `initialize` `instructions` cheat sheet, live `notifications/progress` streaming on phase/child transitions (`_meta.progressToken`), and `/agy-external-flow:config` read-only status skill in `agy-plugin/skills/config/SKILL.md`.
+- Static model-registry diagnostics for registered `pi-*` harnesses in `external_help(topic: "capabilities")` and host-aware (`pi` vs `mcp`) help guidance with inline `schema` structured-output examples.
+- Compact per-child `Children:` summary block (phase, status, profile, tier, duration, cost, and child `runId`) in `external_workflow` completion and failure text.
 - Recursive delegation guard (`EXTERNAL_FLOW_CHILD=1`) stamped on spawned CLI children in `src/core/cli-process.ts` so nested Antigravity children cannot recursively fan out through the MCP plugin.
 - `drainChildTrees()` in `src/core/process-tree.ts` so orderly host shutdown escalates pending `SIGKILL` timers before process exit.
 

@@ -128,6 +128,34 @@ function formatRecentLogs(logs: string[], max = 10): string {
   return `\n\nLogs:\n${prefix}${shown.map((log) => `- ${log}`).join("\n")}`;
 }
 
+function formatChildDuration(startedAt?: number, endedAt?: number): string | undefined {
+  if (startedAt === undefined || endedAt === undefined) return undefined;
+  const ms = Math.max(0, endedAt - startedAt);
+  if (ms < 1000) return `${ms}ms`;
+  return ms < 10_000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms / 1000)}s`;
+}
+
+function formatWorkflowChildrenSummary(agents: readonly WorkflowAgentSnapshot[]): string {
+  if (!agents.length) return "";
+  const lines = agents.map((agent) => {
+    const icon = agent.status === "done" ? "✓" : agent.status === "error" ? "✗" : agent.status === "aborted" ? "⊘" : "…";
+    const phasePrefix = agent.phase ? `[${agent.phase}] ` : "";
+    const profile = agent.subagentType ?? agent.harness ?? "agent";
+    const meta: string[] = [];
+    if (agent.permission) meta.push(agent.permission);
+    const duration = formatChildDuration(agent.startedAt, agent.endedAt);
+    if (duration) meta.push(duration);
+    if (agent.usage?.costKnown && agent.usage.cost > 0) {
+      meta.push(`$${agent.usage.cost >= 0.01 ? agent.usage.cost.toFixed(2) : agent.usage.cost.toFixed(4)}`);
+    }
+    if (agent.externalRunId) meta.push(agent.externalRunId);
+    const metaSuffix = meta.length ? ` (${meta.join(", ")})` : "";
+    const errSuffix = agent.error ? ` — ${agent.error}` : "";
+    return `- ${phasePrefix}${icon} ${profile} "${agent.label}"${metaSuffix}${errSuffix}`;
+  });
+  return `\n\nChildren:\n${lines.join("\n")}`;
+}
+
 function childOutcome(details: SubagentToolDetails): ChildRunOutcome {
   if (details.timedOut) return "timed_out";
   return details.status === "aborted" ? "cancelled" : "failed";
@@ -575,7 +603,7 @@ export function createWorkflowTool(
         const scriptPathText = snapshot.scriptPath ? `\nscriptPath: ${snapshot.scriptPath}` : "";
         const runIdText = snapshot.runId ? `\nrunId: ${snapshot.runId}` : "";
         return workflowResult(
-          `Workflow "${runResult.meta.name}" completed with ${runResult.agentCount} agent(s)${cachedText}.${handledText}${scriptPathText}${runIdText}${formatWarnings(warnings)}${formatRecentLogs(snapshot.logs)}\n\nResult:\n${resultText}`,
+          `Workflow "${runResult.meta.name}" completed with ${runResult.agentCount} agent(s)${cachedText}.${handledText}${scriptPathText}${runIdText}${formatWorkflowChildrenSummary(snapshot.agents)}${formatWarnings(warnings)}${formatRecentLogs(snapshot.logs)}\n\nResult:\n${resultText}`,
           cloneSnapshot(snapshot),
         );
       } catch (error) {
@@ -601,7 +629,7 @@ export function createWorkflowTool(
           ? `\n\nInterrupted child output (${error.runId}):\n${error.partialOutput.slice(-OUTPUT_PREVIEW_CHARS)}`
           : "";
         return workflowResult(
-          `Workflow "${metaName}" ${aborted ? "aborted" : "failed"}: ${message}${partial}${formatRecentLogs(snapshot.logs)}`,
+          `Workflow "${metaName}" ${aborted ? "aborted" : "failed"}: ${message}${formatWorkflowChildrenSummary(snapshot.agents)}${partial}${formatRecentLogs(snapshot.logs)}`,
           cloneSnapshot(snapshot),
         );
       } finally {

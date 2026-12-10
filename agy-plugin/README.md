@@ -1,6 +1,9 @@
 # agy-external-flow (Antigravity Plugin)
 
-Antigravity adapter for `pi-flow-external`. Exposes the shared delegation and workflow engine (`external_delegate`, `external_workflow`, `external_runs`, `external_help`) over a stdio MCP server alongside the bundled `pi-flow-orchestration` skill.
+Antigravity adapter for `pi-flow-external`. Exposes the shared delegation and workflow engine (`external_delegate`, `external_workflow`, `external_runs`, `external_help`) over a stdio MCP server alongside bundled skills:
+
+- `pi-flow-orchestration` (`/agy-external-flow:pi-flow-orchestration`): pattern guides and recipes for multi-agent workflows.
+- `config` (`/agy-external-flow:config`): read-only inspection of active harnesses, default harness, roles, static model-registry diagnostics, and recent runs.
 
 ## Requirements
 
@@ -28,6 +31,7 @@ By default, the MCP server shares `~/.pi/agent` (same v5 settings, roles, `auth.
 ## Differences from the Pi Extension
 
 - Supports CLI harnesses (`claude`, `codex`, `agy`) and registered in-process `pi-*` harnesses.
+- Emits MCP `initialize` `instructions` with a delegation/workflow quick-start (including `schema` structured-output guidance) and streams `notifications/progress` updates on phase and child transitions when clients supply `_meta.progressToken`.
 - `context: { mode: "none" }` is supported; `recent`/`full` parent-context snapshots return `context_invalid` because MCP does not receive Antigravity's live conversation tree.
 - Background runs do not auto-wake the parent turn; collect them with `external_runs`.
 - Recursive delegation inside spawned CLI children is blocked automatically via `EXTERNAL_FLOW_CHILD=1`.

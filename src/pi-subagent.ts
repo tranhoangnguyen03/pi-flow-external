@@ -927,6 +927,7 @@ export function createSubagentExtension(options: SubagentExtensionOptions = {}):
     pi.registerTool(createExternalHelpTool({
       getDefaultHarness: (ctx) => resolveCtxDefaultHarness(rootState.defaultHarness, ctx).harness,
       workflowEnabled,
+      hostMode: options.hostMode,
     }));
     const externalRuns = createExternalRunsTool({
       registry: rootState.registry,

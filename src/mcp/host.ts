@@ -20,7 +20,7 @@ import { EXTERNAL_FLOW_CHILD_ENV } from "../core/cli-process.ts";
 import { drainChildTrees } from "../core/process-tree.ts";
 import { createFlowExtension } from "../pi-subagent.ts";
 import { EXTERNAL_DELEGATE_TOOL, EXTERNAL_WORKFLOW_TOOL } from "../tool-names.ts";
-import type { FlowExtensionOptions } from "../types.ts";
+import type { FlowExtensionOptions, SubagentToolDetails, WorkflowToolDetails } from "../types.ts";
 
 export const EXTERNAL_FLOW_DIR_ENV = "EXTERNAL_FLOW_DIR";
 export const EXTERNAL_FLOW_CWD_ENV = "EXTERNAL_FLOW_CWD";
@@ -58,14 +58,88 @@ export interface CreateMcpHostOptions {
   extensionOptions?: FlowExtensionOptions;
 }
 
+export interface McpProgressUpdate {
+  progress: number;
+  total?: number;
+  message: string;
+}
+
 export interface McpFlowHost {
   readonly sessionId: string;
   readonly agentDir: string;
   readonly cwd: string;
   readonly isChildProcess: boolean;
   listTools(): McpToolDescriptor[];
-  callTool(name: string, args?: Record<string, unknown>, signal?: AbortSignal): Promise<McpToolCallResult>;
+  callTool(
+    name: string,
+    args?: Record<string, unknown>,
+    signal?: AbortSignal,
+    onProgress?: (update: McpProgressUpdate) => void,
+  ): Promise<McpToolCallResult>;
   shutdown(): Promise<void>;
+}
+
+function isTerminalStatus(status: string | undefined): boolean {
+  return status === "done" || status === "error" || status === "aborted";
+}
+
+function formatToolProgressUpdate(toolName: string, update: unknown): McpProgressUpdate | undefined {
+  const details = (update as { details?: unknown } | undefined)?.details;
+  if (!details || typeof details !== "object") return undefined;
+
+  if (toolName === EXTERNAL_WORKFLOW_TOOL) {
+    const wf = details as Partial<WorkflowToolDetails>;
+    const agents = Array.isArray(wf.agents) ? wf.agents : [];
+    const settled = agents.filter((a) => isTerminalStatus(a.status)).length;
+    const running = agents.filter((a) => a.status === "running");
+    const queued = agents.filter((a) => a.status === "queued");
+
+    let phasePrefix = wf.name ? `[${wf.name}]` : "[workflow]";
+    if (wf.currentPhase) {
+      const planned = wf.plannedPhases ?? [];
+      const phaseIdx = planned.findIndex((p) => p.title === wf.currentPhase);
+      phasePrefix = phaseIdx >= 0
+        ? `[Phase ${phaseIdx + 1}/${planned.length}: ${wf.currentPhase}]`
+        : `[Phase: ${wf.currentPhase}]`;
+    }
+
+    const parts: string[] = [];
+    if (agents.length > 0) {
+      parts.push(`${settled}/${agents.length} done`);
+    }
+    if (running.length > 0) {
+      const shown = running.slice(0, 3).map((a) => `${a.subagentType ?? a.harness ?? "agent"} (${a.label})`);
+      const extra = running.length > 3 ? ` +${running.length - 3}` : "";
+      parts.push(`running: ${shown.join(", ")}${extra}`);
+    } else if (queued.length > 0) {
+      parts.push(`${queued.length} queued`);
+    }
+
+    const message = parts.length > 0 ? `${phasePrefix} ${parts.join(" · ")}` : `${phasePrefix} running`;
+    return {
+      progress: settled,
+      ...(agents.length > 0 ? { total: agents.length } : wf.plannedPhases?.length ? { total: wf.plannedPhases.length } : {}),
+      message,
+    };
+  }
+
+  if (toolName === EXTERNAL_DELEGATE_TOOL) {
+    const sub = details as Partial<SubagentToolDetails>;
+    const node = sub.progress;
+    const profile = node?.subagentType ?? sub.subagentType ?? "agent";
+    const status = node?.status ?? sub.status ?? "running";
+    const perm = node?.permission ?? sub.permission;
+    const tierTag = perm ? ` · ${perm}` : "";
+    const latestActivity = node?.activity?.length ? node.activity[node.activity.length - 1] : undefined;
+    const detail = latestActivity ? ` — ${latestActivity}` : "";
+    return {
+      progress: isTerminalStatus(status) ? 1 : 0,
+      total: 1,
+      message: `[${profile}${tierTag}] ${status}${detail}`,
+    };
+  }
+
+  return undefined;
 }
 
 type EventHandler = (event: unknown, ctx: ExtensionContext) => unknown;
@@ -255,6 +329,7 @@ export async function createMcpHost(options: CreateMcpHostOptions = {}): Promise
 
   const extension = createFlowExtension({
     backgroundWake: false,
+    hostMode: "mcp",
     ...options.extensionOptions,
   });
   extension(api);
@@ -287,7 +362,12 @@ export async function createMcpHost(options: CreateMcpHostOptions = {}): Promise
       return result;
     },
 
-    async callTool(name: string, args?: Record<string, unknown>, signal?: AbortSignal): Promise<McpToolCallResult> {
+    async callTool(
+      name: string,
+      args?: Record<string, unknown>,
+      signal?: AbortSignal,
+      onProgress?: (update: McpProgressUpdate) => void,
+    ): Promise<McpToolCallResult> {
       if (!PUBLIC_TOOL_SET.has(name)) {
         return protocolErrorResult(-32602, `Unknown tool "${name}". Available tools: ${PUBLIC_TOOL_NAMES.join(", ")}.`);
       }
@@ -316,12 +396,24 @@ export async function createMcpHost(options: CreateMcpHostOptions = {}): Promise
       }
 
       const toolCallId = `mcp_call_${++callCounter}`;
+      let lastProgressKey = "";
+      const handleUpdate = onProgress
+        ? (update: unknown) => {
+            if (signal?.aborted) return;
+            const formatted = formatToolProgressUpdate(name, update);
+            if (!formatted) return;
+            const key = `${formatted.progress}|${formatted.total ?? ""}|${formatted.message}`;
+            if (key === lastProgressKey) return;
+            lastProgressKey = key;
+            onProgress(formatted);
+          }
+        : undefined;
       try {
         const raw = await tool.execute(
           toolCallId,
           rawArgs as never,
           signal,
-          undefined,
+          handleUpdate as Parameters<ToolDefinition["execute"]>[3],
           ctx as Parameters<ToolDefinition["execute"]>[4],
         ) as {
           content?: unknown;

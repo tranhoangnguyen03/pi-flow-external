@@ -88,6 +88,8 @@ export interface SubagentExtensionOptions {
   backgroundWake?: boolean;
   /** Debounce window in milliseconds for batching background completion wake-ups (default: 150). */
   backgroundWakeDebounceMs?: number;
+  /** Host runtime surface for tailored help guidance ("pi" by default; "mcp" for headless MCP adapters). */
+  hostMode?: "pi" | "mcp";
 }
 
 export type FlowExtensionOptions = SubagentExtensionOptions;

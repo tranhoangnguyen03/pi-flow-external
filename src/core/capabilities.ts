@@ -1,3 +1,4 @@
+import type { ModelRegistry } from "@earendil-works/pi-coding-agent";
 import { effectivePiResourcePreset } from "../harnesses.ts";
 import { loadExternalCatalog } from "../profiles.ts";
 import { loadExternalSettings } from "../settings.ts";
@@ -9,6 +10,7 @@ import {
   type SubagentBackend,
 } from "../types.ts";
 import { ExpectedFlowError } from "./errors.ts";
+import { findProfileModel } from "./model.ts";
 import { PARENT_CONTEXT_MAX_BYTES } from "./parent-context.ts";
 import {
   buildPermissionArgs,
@@ -322,6 +324,7 @@ export function buildCapabilityRecord(params: {
 export interface BuildCapabilitiesOptions extends CapabilityEnvironmentOptions {
   agentDir: string;
   harness?: string;
+  modelRegistry?: ModelRegistry;
 }
 
 export function buildCapabilityRecords(options: BuildCapabilitiesOptions): CapabilityRecord[] {
@@ -397,11 +400,21 @@ export function buildCapabilityRecords(options: BuildCapabilitiesOptions): Capab
     const piConfig = catalog.harnessConfigs.get(harness)!;
     const preset = effectivePiResourcePreset(piConfig.preset);
     const thinking = hSettings?.thinking ?? piConfig.thinking;
+    const registryProblems: string[] = [];
+    if (options.modelRegistry && piConfig.model) {
+      const resolved = findProfileModel(
+        { name: harness, description: "", backend: "pi", harness, model: piConfig.model },
+        options.modelRegistry,
+      );
+      if (!resolved) {
+        registryProblems.push(`Pinned model "${piConfig.model}" was not found in the model registry.`);
+      }
+    }
     const configuration: CapabilityConfiguration = problems.length
       ? {
           state: "invalid",
           enabled: false,
-          diagnostics: [problems.join(" ")],
+          diagnostics: [...problems, ...registryProblems],
           model: piConfig.model,
           thinking,
           preset,
@@ -409,6 +422,7 @@ export function buildCapabilityRecords(options: BuildCapabilitiesOptions): Capab
       : {
           state: "registered",
           enabled: !catalog.disabledHarnesses.has(harness),
+          ...(registryProblems.length ? { diagnostics: registryProblems } : {}),
           model: piConfig.model,
           thinking,
           preset,
@@ -417,7 +431,10 @@ export function buildCapabilityRecords(options: BuildCapabilitiesOptions): Capab
   });
 }
 
-export function formatCapabilitiesIndex(records: readonly CapabilityRecord[]): string {
+export function formatCapabilitiesIndex(
+  records: readonly CapabilityRecord[],
+  hostMode: "pi" | "mcp" = "pi",
+): string {
   const invalidDiag = records.find((r) => r.configuration.state === "invalid" && r.configuration.diagnostics?.length)
     ?.configuration.diagnostics?.join(" ");
   const rows = records.map((record) => {
@@ -435,18 +452,29 @@ export function formatCapabilitiesIndex(records: readonly CapabilityRecord[]): s
       record.resume.support === "supported"
         ? `supported(${record.resume.mechanism})`
         : "unsupported";
-    return `- ${record.harness} [${record.boundary}, ${stateLabel}]: tiers=${supportedTiers} · childSchema=${schemaLabel} · resume=${resumeLabel} · budget=${record.budget} · cost=${record.cost.kind}`;
+    const warningSuffix =
+      cfg.state !== "invalid" && cfg.diagnostics?.length
+        ? ` · WARNING: ${cfg.diagnostics.join(" ")}`
+        : "";
+    return `- ${record.harness} [${record.boundary}, ${stateLabel}]: tiers=${supportedTiers} · childSchema=${schemaLabel} · resume=${resumeLabel} · budget=${record.budget} · cost=${record.cost.kind}${warningSuffix}`;
   });
+  const readinessNote =
+    hostMode === "mcp"
+      ? "Readiness is not_probed (configuration is not authentication). In MCP mode, inspect configuration with external_help(topic: \"capabilities\") or verify a harness with a readonly external_delegate call."
+      : "Readiness is not_probed (configuration is not authentication). Run /external config harness test <pi-harness> or /external doctor to check readiness.";
   return [
     "Harness capabilities (readiness: not_probed; every harness returns structured PublicRun receipts; pass harness:\"<name>\" for full details):",
     ...(invalidDiag ? [`Configuration diagnostics: ${invalidDiag}`] : []),
     ...rows,
     "",
-    "Readiness is not_probed (configuration is not authentication). Run /external config harness test <pi-harness> or /external doctor to check readiness.",
+    readinessNote,
   ].join("\n");
 }
 
-export function formatCapabilityDetail(record: CapabilityRecord): string {
+export function formatCapabilityDetail(
+  record: CapabilityRecord,
+  hostMode: "pi" | "mcp" = "pi",
+): string {
   const cfg = record.configuration;
   const cfgParts = [
     `state=${cfg.state}`,
@@ -462,11 +490,15 @@ export function formatCapabilityDetail(record: CapabilityRecord): string {
     const caveat = t.caveat ? ` · ${t.caveat}` : "";
     return `- ${tier}: ${status}${tools}${caveat}`;
   });
+  const readinessLine =
+    hostMode === "mcp"
+      ? `Readiness: ${record.readiness} (configuration does not prove CLI installation or authentication; in MCP mode, verify with a readonly external_delegate call).`
+      : `Readiness: ${record.readiness} (configuration does not prove CLI installation or authentication; use /external config harness test or /external doctor).`;
   return [
     `${record.harness} (backend: ${record.backend}, boundary: ${record.boundary})`,
     `Configuration: ${cfgParts.join(", ")}`,
     ...(cfg.diagnostics?.length ? [`Diagnostics: ${cfg.diagnostics.join("; ")}`] : []),
-    `Readiness: ${record.readiness} (configuration does not prove CLI installation or authentication; use /external config harness test or /external doctor).`,
+    readinessLine,
     "Operational receipts: PublicRun structuredContent supported on external_delegate, external_workflow, and external_runs.",
     `Workflow child schema (agent({ schema })): ${record.workflowChildSchema.support} (mechanism: ${record.workflowChildSchema.mechanism}).`,
     `Resume: ${record.resume.support}${record.resume.mechanism ? ` (${record.resume.mechanism})` : ""}. ${record.resume.conditions.join(" ")}`,

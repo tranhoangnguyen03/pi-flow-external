@@ -8,6 +8,28 @@ import type { McpFlowHost } from "./host.ts";
 // 2025-06-18 and 2024-11-05 do not require JSON-RPC batching.
 const SUPPORTED_PROTOCOL_VERSIONS = new Set(["2025-06-18", "2024-11-05"]);
 const DEFAULT_PROTOCOL_VERSION = "2025-06-18";
+
+export const MCP_SERVER_INSTRUCTIONS = [
+  "agy-external-flow delegates tasks to external CLIs (agy, claude, codex) and registered in-process pi-* harnesses.",
+  "",
+  "Tools:",
+  "- external_delegate({ description, prompt, role, harness?, permission?, background?, resume? }): single bounded task.",
+  "- external_workflow({ script | name | scriptPath, args?, background? }): multi-step JS orchestration.",
+  "- external_runs({ action: 'list' | 'inspect' | 'wait' | 'cancel', ... }): inspect or collect runs.",
+  "- external_help({ topic: 'usage' | 'roles' | 'permissions' | 'workflow' | 'contracts' | 'capabilities', harness?, tool? }): live config & docs.",
+  "",
+  "Workflow quick-start (trusted JS; no imports, fs, Date, or Math.random):",
+  "  export const meta = { apiVersion: 1, name: 'short_name', description: '...', phases: [{ title: 'Plan', detail: '...' }] };",
+  "  phase('Plan');",
+  "  const [a, b] = await parallel([",
+  "    () => agent('Prompt...', { description: 'Task A', role: 'worker', harness: 'codex', permission: 'readonly' }),",
+  "    () => agent('Prompt...', { description: 'Task B', role: 'reviewer', harness: 'claude', permission: 'readonly', schema: { type: 'object', properties: { verdict: { type: 'string' } }, required: ['verdict'], additionalProperties: false } }),",
+  "  ]);",
+  "  return { a, b };",
+  "",
+  "Use `schema` on agent() calls whose output feeds later stages or branching to prevent prose/formatting leakage.",
+  "MCP host notes: context sharing is limited to { mode: 'none' }; background runs do not auto-wake the session (collect via external_runs); check external_help(topic: 'capabilities') for configured harnesses and static model-registry diagnostics.",
+].join("\n");
 const JSON_NUMBER_PATTERN = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/;
 const MAX_INTEGER_EXPONENT = 1_000;
 
@@ -277,6 +299,7 @@ export function startMcpStdioServer(options: McpServerOptions): RunningMcpServer
           name: serverName,
           version: serverVersion,
         },
+        instructions: MCP_SERVER_INSTRUCTIONS,
       });
       return;
     }
@@ -314,10 +337,32 @@ export function startMcpStdioServer(options: McpServerOptions): RunningMcpServer
         return;
       }
 
+      const meta = asObject(params?._meta);
+      const rawProgressToken = meta?.progressToken;
+      const progressToken =
+        typeof rawProgressToken === "string" || (typeof rawProgressToken === "number" && Number.isFinite(rawProgressToken))
+          ? rawProgressToken
+          : undefined;
+
       const controller = new AbortController();
       inflight.set(key, controller);
+      const onProgress = progressToken !== undefined
+        ? (update: { progress: number; total?: number; message: string }) => {
+            if (controller.signal.aborted || closing) return;
+            writeMessage({
+              jsonrpc: "2.0",
+              method: "notifications/progress",
+              params: {
+                progressToken,
+                progress: update.progress,
+                ...(update.total !== undefined ? { total: update.total } : {}),
+                message: update.message,
+              },
+            });
+          }
+        : undefined;
       try {
-        const result = await host.callTool(name, asObject(rawArgs), controller.signal);
+        const result = await host.callTool(name, asObject(rawArgs), controller.signal, onProgress);
         if (controller.signal.aborted || closing) return;
         if (result.rpcErrorCode !== undefined) {
           writeError(reqId, result.rpcErrorCode, result.content[0]?.text ?? "Invalid params");
