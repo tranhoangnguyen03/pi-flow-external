@@ -88,6 +88,8 @@ export interface SubagentExtensionOptions {
   backgroundWake?: boolean;
   /** Debounce window in milliseconds for batching background completion wake-ups (default: 150). */
   backgroundWakeDebounceMs?: number;
+  /** Host runtime surface for tailored help guidance ("pi" by default; "mcp" for headless MCP adapters). */
+  hostMode?: "pi" | "mcp";
 }
 
 export type FlowExtensionOptions = SubagentExtensionOptions;
@@ -114,6 +116,8 @@ export interface WorkflowAgentSnapshot {
   backend?: SubagentBackend;
   /** Resolved harness name (registered pi-* config, or equal to backend for agy/claude/codex). Persisted explicitly — never reparsed from subagentType/label. */
   harness?: string;
+  /** Resolved model identifier for this child, when configured. */
+  model?: string;
   status: SubagentRunStatus;
   startedAt?: number;
   queuedAt?: number;
@@ -215,6 +219,8 @@ export interface SubagentProgressNode {
   backend?: SubagentBackend;
   /** Resolved harness name (registered pi-* config, or equal to backend for agy/claude/codex). Persisted explicitly — never reparsed from subagentType/label. */
   harness?: string;
+  /** Resolved model identifier for this child, when configured. */
+  model?: string;
   status: SubagentRunStatus;
   startedAt: number;
   queuedAt?: number;
@@ -270,6 +276,8 @@ export interface SubagentToolDetails {
   backend?: SubagentBackend;
   /** Resolved harness name (registered pi-* config, or equal to backend for agy/claude/codex). Persisted explicitly — never reparsed from subagentType/label. */
   harness?: string;
+  /** Resolved model identifier for this child, when configured. */
+  model?: string;
   status: SubagentRunStatus;
   result?: string;
   error?: string;

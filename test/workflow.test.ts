@@ -623,7 +623,7 @@ describe("runWorkflow", () => {
     expect(slowDrained).toBe(true);
     expect(recorded).toEqual(expect.arrayContaining([
       expect.objectContaining({ runId: "run_bad", failed: true, error: expect.objectContaining({ outcome: "failed" }) }),
-      expect.objectContaining({ runId: "run_slow", failed: true, error: expect.objectContaining({ outcome: "cancelled", outputRef: { runId: "run_slow", view: "output" }, diagnosticsRef: { runId: "run_slow", view: "diagnostics" } }) }),
+      expect.objectContaining({ runId: "run_slow", failed: true, error: expect.objectContaining({ outcome: "cancelled", message: expect.stringContaining("Cancelled because workflow failed: bad child"), outputRef: { runId: "run_slow", view: "output" }, diagnosticsRef: { runId: "run_slow", view: "diagnostics" } }) }),
     ]));
   });
 

@@ -79,6 +79,12 @@ export interface SpawnSubagentParams {
   appendInstructions?: string;
   /** Extra tools to register in the child session (e.g. a structured_output tool). */
   customTools?: ToolDefinition[];
+  /**
+   * Optional fallback text for terminating structured-output tools on Pi children:
+   * when the model obeys the contract and ends immediately on `structured_output`
+   * with no final assistant prose, this supplies the serialized structured payload.
+   */
+  getStructuredOutputText?: () => string | undefined;
   /** JSON schema for CLI backends that can validate final text output natively. */
   outputSchema?: unknown;
   /** Skip the local field record for internal probes such as profile smoke tests. */
@@ -119,6 +125,33 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value)
     ? value as Record<string, unknown>
     : undefined;
+}
+
+function describeEmptyAssistantOutcome(
+  messages: readonly unknown[],
+  usage: SubagentUsage,
+  expectsStructuredOutput: boolean,
+): string {
+  let stopReason: string | undefined;
+  let toolCalls = 0;
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const msg = asRecord(messages[i]);
+    if (msg?.role !== "assistant") continue;
+    if (typeof msg.stopReason === "string" && msg.stopReason) {
+      stopReason = msg.stopReason;
+    }
+    if (Array.isArray(msg.content)) {
+      toolCalls = msg.content.filter((part) => asRecord(part)?.type === "toolCall").length;
+    }
+    break;
+  }
+  const details: string[] = [
+    `stopReason: ${stopReason ?? "none"}`,
+    `outputTokens: ${usage.output}`,
+  ];
+  if (toolCalls > 0) details.push(`toolCalls: ${toolCalls}`);
+  const structuredNote = expectsStructuredOutput ? "; structured_output was not called" : "";
+  return `Subagent produced no final assistant text (${details.join(", ")}${structuredNote}).`;
 }
 
 function isNestedToolName(value: unknown): boolean {
@@ -979,9 +1012,11 @@ async function spawnSubagentRuntime(params: SpawnSubagentRuntimeParams): Promise
     if (lastAgentEnd.willRetry !== false) {
       throw new Error(`Subagent turn reported willRetry=${String(lastAgentEnd.willRetry)} at completion; treating as an unexpected state.`);
     }
-    const rawResult = extractFinalAssistantText(session.messages);
+    const extractedText = extractFinalAssistantText(session.messages);
+    const structuredText = (!extractedText || !extractedText.trim()) ? params.getStructuredOutputText?.() : undefined;
+    const rawResult = extractedText && extractedText.trim() ? extractedText : structuredText;
     if (!rawResult || !rawResult.trim()) {
-      throw new Error("Subagent produced no final assistant text.");
+      throw new Error(describeEmptyAssistantOutcome(session.messages, getSubagentUsage(session), Boolean(params.getStructuredOutputText)));
     }
     const result = rawResult;
     const output = assistantOutput(extractAssistantMessages(session.messages), "final", result);

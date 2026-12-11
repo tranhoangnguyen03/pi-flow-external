@@ -128,6 +128,85 @@ function formatRecentLogs(logs: string[], max = 10): string {
   return `\n\nLogs:\n${prefix}${shown.map((log) => `- ${log}`).join("\n")}`;
 }
 
+function formatChildDuration(startedAt?: number, endedAt?: number): string | undefined {
+  if (startedAt === undefined || endedAt === undefined) return undefined;
+  const ms = Math.max(0, endedAt - startedAt);
+  if (ms < 1000) return `${ms}ms`;
+  return ms < 10_000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms / 1000)}s`;
+}
+
+function formatUsd(cost: number): string {
+  return `$${cost >= 0.01 ? cost.toFixed(2) : cost.toFixed(4)}`;
+}
+
+function hasConcurrentOverlap(group: readonly WorkflowAgentSnapshot[]): boolean {
+  if (group.length < 2) return false;
+  for (let i = 0; i < group.length; i += 1) {
+    const a = group[i]!;
+    if (a.startedAt === undefined) continue;
+    const aEnd = a.endedAt ?? Number.POSITIVE_INFINITY;
+    for (let j = i + 1; j < group.length; j += 1) {
+      const b = group[j]!;
+      if (b.startedAt === undefined) continue;
+      const bEnd = b.endedAt ?? Number.POSITIVE_INFINITY;
+      if (a.startedAt < bEnd && b.startedAt < aEnd) return true;
+    }
+  }
+  return false;
+}
+
+function formatChildSummaryLine(agent: WorkflowAgentSnapshot, includePhasePrefix: boolean): string {
+  const icon = agent.status === "done" ? "✓" : agent.status === "error" ? "✗" : agent.status === "aborted" ? "⊘" : "…";
+  const phasePrefix = includePhasePrefix && agent.phase ? `[${agent.phase}] ` : "";
+  const profile = agent.subagentType ?? agent.harness ?? "agent";
+  const meta: string[] = [];
+  if (agent.model) meta.push(agent.model);
+  if (agent.permission) meta.push(agent.permission);
+  const duration = formatChildDuration(agent.startedAt, agent.endedAt);
+  if (duration) meta.push(duration);
+  if (agent.usage?.costKnown && agent.usage.cost > 0) {
+    meta.push(formatUsd(agent.usage.cost));
+  }
+  if (agent.externalRunId) meta.push(agent.externalRunId);
+  const metaSuffix = meta.length ? ` (${meta.join(", ")})` : "";
+  const errSuffix = agent.error ? ` — ${agent.error}` : "";
+  return `- ${phasePrefix}${icon} ${profile} "${agent.label}"${metaSuffix}${errSuffix}`;
+}
+
+function formatWorkflowChildrenSummary(agents: readonly WorkflowAgentSnapshot[]): string {
+  if (!agents.length) return "";
+  let totalCost = 0;
+  let hasKnownCost = false;
+  for (const agent of agents) {
+    if (agent.usage?.costKnown && agent.usage.cost > 0) {
+      totalCost += agent.usage.cost;
+      hasKnownCost = true;
+    }
+  }
+  const header = hasKnownCost ? `Children (total cost: ${formatUsd(totalCost)}):` : "Children:";
+  const hasPhases = agents.some((agent) => Boolean(agent.phase));
+  if (!hasPhases) {
+    const lines = agents.map((agent) => formatChildSummaryLine(agent, false));
+    return `\n\n${header}\n${lines.join("\n")}`;
+  }
+  const groups = new Map<string, WorkflowAgentSnapshot[]>();
+  for (const agent of agents) {
+    const key = agent.phase ?? "(unphased)";
+    const list = groups.get(key) ?? [];
+    list.push(agent);
+    groups.set(key, list);
+  }
+  const sections: string[] = [];
+  for (const [phaseTitle, group] of groups) {
+    const modeIcon = hasConcurrentOverlap(group) ? "∥" : "→";
+    sections.push(`${modeIcon} [${phaseTitle}]`);
+    for (const agent of group) {
+      sections.push(`  ${formatChildSummaryLine(agent, false)}`);
+    }
+  }
+  return `\n\n${header}\n${sections.join("\n")}`;
+}
+
 function childOutcome(details: SubagentToolDetails): ChildRunOutcome {
   if (details.timedOut) return "timed_out";
   return details.status === "aborted" ? "cancelled" : "failed";
@@ -295,6 +374,7 @@ export function createWorkflowTool(
           excludeTools: CHILD_EXCLUDED_TOOLS,
           appendInstructions,
           customTools,
+          getStructuredOutputText: capture ? () => (capture.called ? JSON.stringify(capture.value) : undefined) : undefined,
           outputSchema: externalOutputSchema ? call.schema : undefined,
           runRecord: call.runRecord,
         });
@@ -475,6 +555,7 @@ export function createWorkflowTool(
               subagentType: event.subagentType,
               backend: profile?.backend,
               harness: profile ? selectorHarness(profile) : undefined,
+              model: profile?.model,
               status: "queued",
               externalRunId: runRecord.runId,
               recordPath: runRecord.directory,
@@ -498,6 +579,7 @@ export function createWorkflowTool(
                 subagentType: event.subagentType,
                 backend: profile?.backend,
                 harness: profile ? selectorHarness(profile) : undefined,
+                model: profile?.model,
                 status: event.cached ? "done" : "running",
                 activity: [],
                 activityCount: 0,
@@ -575,7 +657,7 @@ export function createWorkflowTool(
         const scriptPathText = snapshot.scriptPath ? `\nscriptPath: ${snapshot.scriptPath}` : "";
         const runIdText = snapshot.runId ? `\nrunId: ${snapshot.runId}` : "";
         return workflowResult(
-          `Workflow "${runResult.meta.name}" completed with ${runResult.agentCount} agent(s)${cachedText}.${handledText}${scriptPathText}${runIdText}${formatWarnings(warnings)}${formatRecentLogs(snapshot.logs)}\n\nResult:\n${resultText}`,
+          `Workflow "${runResult.meta.name}" completed with ${runResult.agentCount} agent(s)${cachedText}.${handledText}${scriptPathText}${runIdText}${formatWorkflowChildrenSummary(snapshot.agents)}${formatWarnings(warnings)}${formatRecentLogs(snapshot.logs)}\n\nResult:\n${resultText}`,
           cloneSnapshot(snapshot),
         );
       } catch (error) {
@@ -600,8 +682,13 @@ export function createWorkflowTool(
         const partial = error instanceof ChildRunError && error.partialOutput
           ? `\n\nInterrupted child output (${error.runId}):\n${error.partialOutput.slice(-OUTPUT_PREVIEW_CHARS)}`
           : "";
+        const scriptPathText = snapshot.scriptPath ? `\nscriptPath: ${snapshot.scriptPath}` : "";
+        const runIdText = snapshot.runId ? `\nrunId: ${snapshot.runId}` : "";
+        const resumeHint = snapshot.scriptPath && snapshot.runId
+          ? `\nResume: pass scriptPath with resumeFromRunId "${snapshot.runId}" to reuse the completed prefix.`
+          : "";
         return workflowResult(
-          `Workflow "${metaName}" ${aborted ? "aborted" : "failed"}: ${message}${partial}${formatRecentLogs(snapshot.logs)}`,
+          `Workflow "${metaName}" ${aborted ? "aborted" : "failed"}: ${message}${scriptPathText}${runIdText}${resumeHint}${formatWorkflowChildrenSummary(snapshot.agents)}${partial}${formatRecentLogs(snapshot.logs)}`,
           cloneSnapshot(snapshot),
         );
       } finally {

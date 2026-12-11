@@ -227,6 +227,9 @@ function cliExcludedLaunchers(argv: readonly string[]): Set<string> {
 // or removed) or the command line excludes it. setActiveTools ignores a tool
 // that is not registered or not allowed.
 export function restoreRenamedLaunchers(pi: ExtensionAPI, ctx: ExtensionContext, argv: readonly string[] = process.argv): void {
+  if (typeof ctx.sessionManager?.getBranch !== "function" || typeof ctx.sessionManager?.buildSessionProjection !== "function") {
+    return;
+  }
   const declared = new Set(
     (getCurrentSystemMessage(ctx.sessionManager.buildSessionProjection().messages)?.toolsAdded ?? []).map((tool) => tool.name),
   );
@@ -407,7 +410,7 @@ function createAgentTool(
       }
       const effectiveState: DelegationState = {
         ...state,
-        progressEnabled: state.progressEnabled || shouldEnableProgress(ctx),
+        progressEnabled: state.progressEnabled || shouldEnableProgress(ctx) || Boolean(onUpdate),
       };
       const catalog = loadExternalCatalog(getAgentDir());
       if (catalog.blocked) return receipt(textResult(catalog.diagnostics.join(" "), { description: params.description, subagentType: "unknown", status: "error", error: catalog.diagnostics.join(" ") }), { code: "configuration_invalid", message: catalog.diagnostics.join(" ") });
@@ -924,6 +927,7 @@ export function createSubagentExtension(options: SubagentExtensionOptions = {}):
     pi.registerTool(createExternalHelpTool({
       getDefaultHarness: (ctx) => resolveCtxDefaultHarness(rootState.defaultHarness, ctx).harness,
       workflowEnabled,
+      hostMode: options.hostMode,
     }));
     const externalRuns = createExternalRunsTool({
       registry: rootState.registry,

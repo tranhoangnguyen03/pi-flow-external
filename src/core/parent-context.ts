@@ -35,7 +35,7 @@ export function parseParentContext(value: unknown): ParentContext | undefined {
 
 /** Capture synchronously before queueing or workflow source I/O. Never read other branches. */
 export function captureParentContext(manager: ExtensionContext["sessionManager"] | undefined): ParentContextMessages | undefined {
-  if (!manager) return undefined;
+  if (!manager || typeof manager.getBranch !== "function") return undefined;
   return structuredClone(buildSessionContext(manager.getBranch()).messages);
 }
 

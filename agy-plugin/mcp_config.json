@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "agy-external-flow": {
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/mcp-server.ts"],
+      "timeoutSeconds": -1
+    }
+  }
+}
