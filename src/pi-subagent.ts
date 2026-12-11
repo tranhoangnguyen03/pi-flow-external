@@ -410,7 +410,7 @@ function createAgentTool(
       }
       const effectiveState: DelegationState = {
         ...state,
-        progressEnabled: state.progressEnabled || shouldEnableProgress(ctx),
+        progressEnabled: state.progressEnabled || shouldEnableProgress(ctx) || Boolean(onUpdate),
       };
       const catalog = loadExternalCatalog(getAgentDir());
       if (catalog.blocked) return receipt(textResult(catalog.diagnostics.join(" "), { description: params.description, subagentType: "unknown", status: "error", error: catalog.diagnostics.join(" ") }), { code: "configuration_invalid", message: catalog.diagnostics.join(" ") });

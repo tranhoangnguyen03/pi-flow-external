@@ -14,7 +14,7 @@ import {
   type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 import { Check as checkSchema, Errors as schemaErrors } from "typebox/value";
-import { envelope } from "../contract/envelope.ts";
+import { envelope, redactedText } from "../contract/envelope.ts";
 import { PUBLIC_TOOL_NAMES } from "../contract/help.ts";
 import { EXTERNAL_FLOW_CHILD_ENV } from "../core/cli-process.ts";
 import { drainChildTrees } from "../core/process-tree.ts";
@@ -83,7 +83,17 @@ function isTerminalStatus(status: string | undefined): boolean {
   return status === "done" || status === "error" || status === "aborted";
 }
 
-function formatToolProgressUpdate(toolName: string, update: unknown): McpProgressUpdate | undefined {
+function formatElapsedSeconds(startedAt?: number): string | undefined {
+  if (startedAt === undefined) return undefined;
+  const seconds = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+  return `${seconds}s`;
+}
+
+function formatUsdCost(cost: number): string {
+  return `$${cost >= 0.01 ? cost.toFixed(2) : cost.toFixed(4)}`;
+}
+
+function formatToolProgressMessage(toolName: string, update: unknown): string | undefined {
   const details = (update as { details?: unknown } | undefined)?.details;
   if (!details || typeof details !== "object") return undefined;
 
@@ -108,19 +118,31 @@ function formatToolProgressUpdate(toolName: string, update: unknown): McpProgres
       parts.push(`${settled}/${agents.length} done`);
     }
     if (running.length > 0) {
-      const shown = running.slice(0, 3).map((a) => `${a.subagentType ?? a.harness ?? "agent"} (${a.label})`);
+      const modePrefix = running.length > 1 ? "∥ " : "";
+      const shown = running.slice(0, 3).map((a) => {
+        const elapsed = formatElapsedSeconds(a.startedAt);
+        const info = elapsed ? `${a.label}, ${elapsed}` : a.label;
+        return `${a.subagentType ?? a.harness ?? "agent"} (${info})`;
+      });
       const extra = running.length > 3 ? ` +${running.length - 3}` : "";
-      parts.push(`running: ${shown.join(", ")}${extra}`);
+      parts.push(`${modePrefix}running: ${shown.join(", ")}${extra}`);
     } else if (queued.length > 0) {
       parts.push(`${queued.length} queued`);
     }
 
-    const message = parts.length > 0 ? `${phasePrefix} ${parts.join(" · ")}` : `${phasePrefix} running`;
-    return {
-      progress: settled,
-      ...(agents.length > 0 ? { total: agents.length } : wf.plannedPhases?.length ? { total: wf.plannedPhases.length } : {}),
-      message,
-    };
+    let totalCost = 0;
+    let hasKnownCost = false;
+    for (const a of agents) {
+      if (a.usage?.costKnown && a.usage.cost > 0) {
+        totalCost += a.usage.cost;
+        hasKnownCost = true;
+      }
+    }
+    if (hasKnownCost) {
+      parts.push(formatUsdCost(totalCost));
+    }
+
+    return parts.length > 0 ? `${phasePrefix} ${parts.join(" · ")}` : `${phasePrefix} running`;
   }
 
   if (toolName === EXTERNAL_DELEGATE_TOOL) {
@@ -130,13 +152,11 @@ function formatToolProgressUpdate(toolName: string, update: unknown): McpProgres
     const status = node?.status ?? sub.status ?? "running";
     const perm = node?.permission ?? sub.permission;
     const tierTag = perm ? ` · ${perm}` : "";
+    const elapsed = !isTerminalStatus(status) ? formatElapsedSeconds(node?.startedAt) : undefined;
+    const elapsedTag = elapsed ? ` · ${elapsed}` : "";
     const latestActivity = node?.activity?.length ? node.activity[node.activity.length - 1] : undefined;
     const detail = latestActivity ? ` — ${latestActivity}` : "";
-    return {
-      progress: isTerminalStatus(status) ? 1 : 0,
-      total: 1,
-      message: `[${profile}${tierTag}] ${status}${detail}`,
-    };
+    return `[${profile}${tierTag}${elapsedTag}] ${status}${detail}`;
   }
 
   return undefined;
@@ -396,16 +416,17 @@ export async function createMcpHost(options: CreateMcpHostOptions = {}): Promise
       }
 
       const toolCallId = `mcp_call_${++callCounter}`;
-      let lastProgressKey = "";
+      let lastProgressMessage = "";
+      let progressSeq = 0;
       const handleUpdate = onProgress
         ? (update: unknown) => {
             if (signal?.aborted) return;
-            const formatted = formatToolProgressUpdate(name, update);
-            if (!formatted) return;
-            const key = `${formatted.progress}|${formatted.total ?? ""}|${formatted.message}`;
-            if (key === lastProgressKey) return;
-            lastProgressKey = key;
-            onProgress(formatted);
+            const rawMessage = formatToolProgressMessage(name, update);
+            if (!rawMessage) return;
+            const message = redactedText(rawMessage);
+            if (message === lastProgressMessage) return;
+            lastProgressMessage = message;
+            onProgress({ progress: ++progressSeq, message });
           }
         : undefined;
       try {

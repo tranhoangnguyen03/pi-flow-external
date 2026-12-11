@@ -144,7 +144,10 @@ export const capabilityRecordSchema = Type.Object({
     caveats: Type.Array(Type.String()),
   }),
   context: Type.Object({
-    modes: Type.Tuple([Type.Literal("none"), Type.Literal("recent"), Type.Literal("full")]),
+    modes: Type.Union([
+      Type.Tuple([Type.Literal("none")]),
+      Type.Tuple([Type.Literal("none"), Type.Literal("recent"), Type.Literal("full")]),
+    ]),
     maxBytes: Type.Integer({ minimum: 1 }),
     resumeConflict: Type.Literal(true),
   }),

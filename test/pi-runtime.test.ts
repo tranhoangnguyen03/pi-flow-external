@@ -159,6 +159,8 @@ describe("pi runtime completion contract", () => {
     const details = result.details as SubagentToolDetails;
     expect(details.status).toBe("error");
     expect(details.error).toContain("no final assistant text");
+    expect(details.error).toContain("stopReason:");
+    expect(details.error).toContain("outputTokens:");
   });
 
   it("reports a whitespace-only final assistant turn as an error", async () => {
@@ -171,6 +173,19 @@ describe("pi runtime completion contract", () => {
     const details = result.details as SubagentToolDetails;
     expect(details.status).toBe("error");
     expect(details.error).toContain("no final assistant text");
+  });
+
+  it("accepts structured_output payload when a Pi child ends with no final assistant prose", async () => {
+    const { model, modelRegistry, registration } = await createSession();
+    registration.setResponses([() => fauxAssistantMessage([])]);
+    const result = await spawnSubagent(baseParams({
+      model,
+      ctx: { cwd, modelRegistry } as ExtensionContext,
+      getStructuredOutputText: () => '{"verdict":"ok"}',
+    }));
+    const details = result.details as SubagentToolDetails;
+    expect(details.status).toBe("done");
+    expect(details.result).toBe('{"verdict":"ok"}');
   });
 
   it("fails a run that completes with no observed agent_end event, even with valid final text", async () => {

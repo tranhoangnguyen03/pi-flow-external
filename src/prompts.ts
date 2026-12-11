@@ -50,6 +50,7 @@ export function formatExternalRoleHelp(
   profiles: Map<string, SubagentProfile>,
   defaultHarness: string,
   harness?: string,
+  harnessSummaries?: readonly string[],
 ): string {
   const selectedProfiles = [...profiles.values()]
     .filter((profile) => !harness || (profile.harness ?? profile.backend) === harness)
@@ -67,6 +68,7 @@ export function formatExternalRoleHelp(
     .map((profile) => `- ${profile.name} (${profile.harness ?? profile.backend}): ${profile.description}`);
   return [
     `External roles${harness ? ` on ${harness}` : ""}. Default harness: ${defaultHarness}.`,
+    ...(harnessSummaries?.length ? [`Configured harnesses:\n${harnessSummaries.join("\n")}`] : []),
     roleLines.join("\n") || "- none",
     ...(exactLines.length ? ["Exact-only profiles (use legacy subagent_type):", exactLines.join("\n")] : []),
     "Availability reflects built-in and authored roles, not CLI installation or authentication.",

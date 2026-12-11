@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -446,24 +446,33 @@ describe("agy-external-flow MCP adapter", () => {
       expect(instructions).toContain("schema");
       expect(instructions).toContain("auto-wake");
 
+      const rolesRes = await host.callTool("external_help", { topic: "roles" });
+      expect(rolesRes.isError).toBe(false);
+      expect(rolesRes.content[0].text).toContain("Configured harnesses:");
+      expect(rolesRes.content[0].text).toContain('Pinned model "missing-provider/no-such-model" was not found in the model registry.');
+
       const capsRes = await host.callTool("external_help", { topic: "capabilities" });
       expect(capsRes.isError).toBe(false);
       expect(capsRes.content[0].text).toContain("In MCP mode");
       expect(capsRes.content[0].text).not.toContain("/external doctor");
       expect(capsRes.content[0].text).toContain('Pinned model "missing-provider/no-such-model" was not found in the model registry.');
+      const capsData = capsRes.structuredContent?.data as { harnesses?: Array<{ context?: { modes?: string[] } }> };
+      expect(capsData.harnesses?.every((h) => JSON.stringify(h.context?.modes) === JSON.stringify(["none"]))).toBe(true);
 
       const wfHelpRes = await host.callTool("external_help", { topic: "workflow" });
       expect(wfHelpRes.isError).toBe(false);
       expect(wfHelpRes.content[0].text).toContain("In MCP mode, background runs do not auto-wake");
       expect(wfHelpRes.content[0].text).toContain("additionalProperties: false");
+      expect(wfHelpRes.content[0].text).toContain("parsed, validated JS value");
 
+      const secretToken = "sk-proj-secret1234567890abcdef";
       const wfCall = await rpc.request(2, "tools/call", {
         name: "external_workflow",
         arguments: {
           script: [
             'export const meta = { apiVersion: 1, name: "progress_demo", description: "Progress smoke", phases: [{ title: "Run", detail: "Run one agy worker." }] };',
             'phase("Run");',
-            'const out = await agent("Reply OK", { description: "Agy check", role: "explorer", harness: "agy", permission: "danger" });',
+            `const out = await agent("Reply OK", { description: "Agy check API_KEY=${secretToken}", role: "explorer", harness: "agy", permission: "danger" });`,
             "return { out };",
           ].join("\n"),
         },
@@ -474,12 +483,113 @@ describe("agy-external-flow MCP adapter", () => {
       expect(callResult.isError).toBe(false);
       const text = callResult.content?.[0]?.text ?? "";
       expect(text).toContain("Children:");
-      expect(text).toMatch(/- \[Run\] ✓ agy\/explorer "Agy check" \(danger, .*run_/);
+      expect(text).toMatch(/→ \[Run\]\n  - ✓ agy\/explorer "Agy check API_KEY=\[REDACTED\].*\(danger, .*run_/);
 
-      const progressNotes = rpc.received.filter((m) => m.method === "notifications/progress");
+      const progressNotes = rpc.received.filter((m) => m.method === "notifications/progress" && m.params?.progressToken === "tok-wf-1");
       expect(progressNotes.length).toBeGreaterThan(0);
-      expect(progressNotes.every((m) => m.params?.progressToken === "tok-wf-1")).toBe(true);
       expect(progressNotes.some((m) => String(m.params?.message ?? "").includes("Phase 1/1: Run"))).toBe(true);
+      expect(progressNotes.every((m) => !String(m.params?.message ?? "").includes(secretToken))).toBe(true);
+      const progressNums = progressNotes.map((m) => Number(m.params?.progress));
+      for (let i = 1; i < progressNums.length; i++) {
+        expect(progressNums[i]).toBeGreaterThan(progressNums[i - 1]);
+      }
+
+      // Direct external_delegate also emits strictly increasing MCP progress notifications.
+      const delegateCall = await rpc.request(3, "tools/call", {
+        name: "external_delegate",
+        arguments: {
+          description: "Direct agy progress",
+          prompt: "Reply OK",
+          role: "explorer",
+          harness: "agy",
+          permission: "danger",
+        },
+        _meta: { progressToken: "tok-del-1" },
+      });
+      expect(delegateCall.error).toBeUndefined();
+      const delNotes = rpc.received.filter((m) => m.method === "notifications/progress" && m.params?.progressToken === "tok-del-1");
+      expect(delNotes.length).toBeGreaterThan(0);
+      expect(delNotes.some((m) => String(m.params?.message ?? "").includes("agy/explorer"))).toBe(true);
+      const delNums = delNotes.map((m) => Number(m.params?.progress));
+      for (let i = 1; i < delNums.length; i++) {
+        expect(delNums[i]).toBeGreaterThan(delNums[i - 1]);
+      }
+    } finally {
+      await rpc.server.close();
+    }
+  });
+
+  it("kills a real spawned CLI child process when MCP client sends notifications/cancelled", async () => {
+    const agentDir = makeTempDir("mcp-agent-");
+    const cwd = makeTempDir("mcp-cwd-");
+    const binDir = makeTempDir("mcp-bin-");
+    const pidFile = join(cwd, "child.pid");
+
+    const fakeAgy = join(binDir, "agy");
+    writeFileSync(
+      fakeAgy,
+      [
+        "#!/usr/bin/env node",
+        `require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid), "utf8");`,
+        "setInterval(() => {}, 1000);",
+      ].join("\n"),
+      "utf8",
+    );
+    chmodSync(fakeAgy, 0o755);
+    process.env.PATH = `${binDir}${delimiter}${savedPath ?? ""}`;
+
+    const host = await createMcpHost({ agentDir, cwd, childProcess: false });
+    const rpc = createJsonRpcHarness(host);
+    try {
+      await rpc.request(1, "initialize", {
+        protocolVersion: "2025-06-18",
+        capabilities: {},
+        clientInfo: { name: "test-client", version: "1.0.0" },
+      });
+
+      rpc.send({
+        jsonrpc: "2.0",
+        id: 50,
+        method: "tools/call",
+        params: {
+          name: "external_delegate",
+          arguments: {
+            description: "Slow cancellable agy",
+            prompt: "Sleep forever",
+            role: "explorer",
+            harness: "agy",
+            permission: "danger",
+          },
+        },
+      });
+
+      // Wait until the real CLI child process has started and written its PID.
+      const deadline = Date.now() + 5000;
+      while (!existsSync(pidFile) && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      expect(existsSync(pidFile)).toBe(true);
+      const childPid = Number(readFileSync(pidFile, "utf8").trim());
+      expect(Number.isInteger(childPid) && childPid > 0).toBe(true);
+
+      rpc.send({
+        jsonrpc: "2.0",
+        method: "notifications/cancelled",
+        params: { requestId: 50, reason: "user cancelled" },
+      });
+
+      const exitDeadline = Date.now() + 5000;
+      let alive = true;
+      while (alive && Date.now() < exitDeadline) {
+        try {
+          process.kill(childPid, 0);
+          await new Promise((r) => setTimeout(r, 25));
+        } catch {
+          alive = false;
+        }
+      }
+      expect(alive).toBe(false);
+      expect(rpc.received.some((m) => m.id === 50)).toBe(false);
     } finally {
       await rpc.server.close();
     }

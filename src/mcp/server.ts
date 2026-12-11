@@ -27,7 +27,7 @@ export const MCP_SERVER_INSTRUCTIONS = [
   "  ]);",
   "  return { a, b };",
   "",
-  "Use `schema` on agent() calls whose output feeds later stages or branching to prevent prose/formatting leakage.",
+  "Use `schema` on agent() calls whose output feeds later stages or branching to prevent prose/formatting leakage; with `schema`, agent() returns the parsed, validated JS value (without `schema`, it returns a string).",
   "MCP host notes: context sharing is limited to { mode: 'none' }; background runs do not auto-wake the session (collect via external_runs); check external_help(topic: 'capabilities') for configured harnesses and static model-registry diagnostics.",
 ].join("\n");
 const JSON_NUMBER_PATTERN = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/;

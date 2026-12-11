@@ -209,7 +209,7 @@ export interface CapabilityRecord {
     caveats: string[];
   };
   context: {
-    modes: ["none", "recent", "full"];
+    modes: ["none"] | ["none", "recent", "full"];
     maxBytes: number;
     resumeConflict: true;
   };
@@ -220,6 +220,7 @@ export interface CapabilityEnvironmentOptions {
   effectiveUid?: number;
   projectTrusted?: boolean;
   defaultPermission?: PermissionTier;
+  hostMode?: "pi" | "mcp";
 }
 
 export function buildPermissionTierCapabilities(
@@ -313,7 +314,7 @@ export function buildCapabilityRecord(params: {
       caveats: [...descriptor.permissionCaveats],
     },
     context: {
-      modes: ["none", "recent", "full"],
+      modes: options.hostMode === "mcp" ? ["none"] : ["none", "recent", "full"],
       maxBytes: PARENT_CONTEXT_MAX_BYTES,
       resumeConflict: true,
     },
@@ -335,6 +336,7 @@ export function buildCapabilityRecords(options: BuildCapabilitiesOptions): Capab
     effectiveUid: options.effectiveUid,
     projectTrusted: options.projectTrusted,
     defaultPermission,
+    hostMode: options.hostMode,
   };
 
   // When the catalog is blocked, registered pi-* names may be unreadable or

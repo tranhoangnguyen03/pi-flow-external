@@ -245,7 +245,7 @@ export async function runWorkflow<T = unknown>(
         [compositeSignal, childSignal].filter((signal): signal is AbortSignal => Boolean(signal)),
       );
       const recordFailure = async (childError: ChildRunError) => {
-        log(`agent ${label} failed: ${childError.message}`);
+        log(`agent ${label} ${childError.outcome === "cancelled" ? "cancelled" : "failed"}: ${childError.message}`);
         const serialized = childRunErrorData(childError);
         options.onAgentEnd?.({ index, label, phase: assignedPhase, result: undefined, failed: true, cached: false, error: serialized });
         await recordAgentResult({
@@ -305,9 +305,11 @@ export async function runWorkflow<T = unknown>(
       } catch (error) {
         const fatal = options.signal?.aborted || runtimeAbortController.signal.aborted || isWorkflowFatalError(error);
         const message = error instanceof Error ? error.message : String(error);
-        const childError = (fatal || childSignal?.aborted) && !(error instanceof ChildRunError)
-          ? cancelledError(fatal ? abortReason : message)
-          : asChildRunError(error, runRecord?.runId ?? `workflow-child-${index}`);
+        const childError = fatal
+          ? cancelledError(abortReason)
+          : childSignal?.aborted && !(error instanceof ChildRunError)
+            ? cancelledError(message)
+            : asChildRunError(error, runRecord?.runId ?? `workflow-child-${index}`);
         await recordFailure(childError);
         if (fatal) throw error;
         throw childError;
@@ -358,7 +360,11 @@ export async function runWorkflow<T = unknown>(
         return;
       }
       finished = true;
-      abortRuntime(isWorkflowFatalError(error) ? error : new WorkflowFatalError(error.message));
+      abortRuntime(
+        isWorkflowAbortError(error)
+          ? error
+          : new WorkflowFatalError(`Cancelled because workflow failed: ${error.message}`),
+      );
       cleanup();
       void (async () => {
         const drained = await settleWithin([worker.terminate(), ...activeAgentTasks], limits.abortGraceMs);
